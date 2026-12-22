@@ -1,0 +1,15 @@
+{
+  // Live worlds for frame.world: one Durable Object per world.
+  "name": "frame-world",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-01-01",
+  "durable_objects": { "bindings": [{ "name": "WORLD", "class_name": "World" }, { "name": "DIRECTORY", "class_name": "Directory" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["World", "Directory"] }],
+  "vars": {
+    // Comma-separated origins allowed to connect. Empty allows any origin (for local testing).
+    "ALLOWED_ORIGINS": "https://legitminh.com",
+    // The same Supabase project the site signs in with; both values are public. Empty: guests only.
+    "SUPABASE_URL": "",
+    "SUPABASE_PUBLISHABLE_KEY": ""
+  }
+}

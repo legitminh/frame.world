@@ -1,0 +1,50 @@
+# frame.world
+
+Draw a world, put worlds inside it, and play in it together. The interface is [Keyflow](https://github.com/legitminh/keyflow); every drawing feature lives in the visual.editor engine.
+
+## Run it
+
+```bash
+pnpm install && pnpm --dir worker install
+```
+
+```bash
+pnpm worker:dev
+```
+
+```bash
+pnpm dev
+```
+
+The two dependencies are linked to local worktrees for now: `~/Projects/keyflow-world` (branch `parallel-holds`) and `~/Projects/productivity/visual.editor-world` (branch `world-engine`). After changing Keyflow there, run `pnpm build` in it. Without the world server the app still works, alone in your own world.
+
+## Check it
+
+`pnpm check` checks types and `pnpm test` the dice and, when it runs, the world server. `pnpm test:browser` plays through the app with several visitors; it needs Playwright's Chromium, or another one named in `CHROMIUM`.
+
+## Playing
+
+| | |
+| --- | --- |
+| move | `w` `a` `s` `d`, or drag with the right button or two fingers. Hold to speed up |
+| forward and back | `q` and `e`, or the wheel. In 2d this zooms |
+| go into an object | click it. Escape goes back out |
+| move an object | drag it |
+| chat | the chat tool. Enter sends, Escape closes, `@name` pings |
+| dice | `/d20`, `/2d6+3`, `/r4.0`, `/r4.1`, `/r6.0`, `/r8.0`, `/r100`. The server rolls |
+
+Keys can be changed in settings. The world's owner is its god: they decide who may edit the world or one object, export it, or set its geometry.
+
+## How it fits together
+
+- **A world is a flat list of small records** (objects, layers, strokes) and an edit is a list of `put` and `del`. The same edits serve undo, the network and storage. The engine's `docs/architecture.md` describes them.
+- **An object is a world.** It never mentions its parent; the record's place in its parent is all that ties them.
+- **`worker/`** has one Durable Object per world. It checks permission, orders edits, rolls dice and stores the records; another lists public worlds. Each world is separate, so many worlds do not slow each other down.
+- **`src/lib/world/protocol.ts`** is shared by the app and the server: messages, ids and permission rules.
+- **`src/lib/world/session.svelte.ts`** is the connection. Edits show at once; the server corrects those it refuses, and edits made while offline are sent on reconnecting.
+
+A world's text file (`.world`) is what export writes and load reads.
+
+Limits: 50 people and 50,000 records in a world. A guest's world is deleted ten minutes after everyone has left. Export permission only hides the button: everyone in a world receives its drawing in order to see it.
+
+See [docs/deploy.md](docs/deploy.md) to put it online and turn on sign-in.

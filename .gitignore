@@ -1,0 +1,9 @@
+node_modules
+.svelte-kit
+build
+test-results
+.wrangler
+worker/.wrangler
+worker/node_modules
+worker/.dev.vars
+.DS_Store

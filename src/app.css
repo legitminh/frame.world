@@ -1,0 +1,106 @@
+:root {
+  --min-box: 40px;
+  --tool-font-size: calc(var(--min-box) * .44);
+  /* Text screens fill the width up to one page, then center; Keyflow's menus use the same width. Canvases use the full screen. */
+  --keyflow-page-width: calc(var(--min-box) * 30);
+  --page-max-width: var(--keyflow-page-width);
+  --accent: #3a86ff;
+  --accent-2: #e85d04;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+/* Touch scrolls the page but never zooms it (pinch or double tap), which would push the toolbars off screen. */
+html, body { touch-action: pan-x pan-y; }
+body { min-width: 280px; background: var(--background); color: var(--primary); overflow-x: hidden; }
+button, input, select, a { -webkit-tap-highlight-color: transparent; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+button:disabled { opacity: .4; }
+.control { display: inline-flex; min-width: 0; max-width: 100%; }
+.control > button { font: inherit; max-width: 100%; vertical-align: top; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+::selection { background: color-mix(in srgb, var(--primary) 30%, var(--background)); color: var(--primary); }
+
+/* Pages: a centered column, one min-box gutter. */
+.page { width: 100%; max-width: var(--page-max-width); margin: 0 auto; padding: calc(var(--min-box) / 2) max(16px, calc(var(--min-box) / 2)) calc(var(--min-box) * 2); }
+.page h1, .page h2, .page h3 { font-weight: 700; margin: calc(var(--min-box) / 2) 0 calc(var(--min-box) / 4); line-height: 1.2; }
+.page h1 { font-size: calc(var(--min-box) * 1.1); }
+.page h2 { font-size: calc(var(--min-box) * .8); }
+.page h3 { font-size: calc(var(--min-box) * .7); opacity: .8; }
+.toolbar h1 { margin: 0 0 0 .5ch !important; font-size: calc(var(--min-box) * .8) !important; }
+.page p { margin: calc(var(--min-box) / 6) 0; line-height: 1.5; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--min-box) / 6) calc(var(--min-box) / 4); margin: calc(var(--min-box) / 6) 0; }
+.stack { display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--min-box) / 6); }
+.muted { opacity: .65; }
+.notice { color: var(--accent-2); }
+.card { border: 1px solid color-mix(in srgb, var(--tertiary) 70%, transparent); border-radius: calc(var(--min-box) / 4); padding: calc(var(--min-box) / 3); }
+.toolbar { position: sticky; top: 0; z-index: 5; background: var(--background); display: flex; flex-wrap: wrap; align-items: center; gap: 0 .6ch;
+  padding: 2px 0; border-bottom: 1px solid color-mix(in srgb, var(--tertiary) 50%, transparent); }
+.spacer { flex: 1 1 auto; }
+
+/* Overlay pages (confirmations, prompts) cover the screen like a new page. */
+.overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: color-mix(in srgb, var(--background) 70%, transparent);
+  backdrop-filter: blur(6px); padding: 16px; }
+.overlay .card { background: var(--background); width: min(100%, var(--page-max-width)); max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; box-shadow: 0 20px 60px rgb(0 0 0 / .3); }
+
+/* While a drawing canvas is on screen nothing highlights (see SketchCanvas); text fields keep their selection. */
+html.drawing, html.drawing * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html.drawing :is(input, textarea, [contenteditable="true"]) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+/* Drawing toolbars, adapted from notework. */
+.drawing-bar { position: relative; flex: none; z-index: 4; font-size: calc(var(--min-box) * .8); line-height: var(--min-box); }
+.drawing-bar button { line-height: var(--min-box); }
+.drawing-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .4ch; border-bottom: 1px solid color-mix(in srgb, var(--tertiary) 50%, transparent); }
+.drawing-tools > * { flex: none; }
+/* A chosen tool keeps its colors: only its Keyflow highlight gets stronger (the pressed-down tint). */
+:is(.drawing-tools, .drawing-menu) button[aria-pressed="true"] .button.colored .content { background-color: var(--shortcut-tint-active); }
+:is(.drawing-tools, .drawing-menu) button[aria-pressed="true"] .button.colored .pending_route { background-color: var(--shortcut-pending-active); }
+/* Without a shortcut (touch, or past the keypath limit) there is no tint to strengthen: add one. */
+:is(.drawing-tools, .drawing-menu) button[aria-pressed="true"] .button:not(.colored) .content { background-color: color-mix(in srgb, var(--primary) 18%, transparent); }
+.drawing-bar .drawing-menu.drawing-menu { position: absolute; top: 0; left: 0; right: 0; z-index: 10; }
+.drawing-bar .drawing-menu .subkeyframe-panel { width: 100%; box-sizing: border-box; overflow: auto; background: var(--background); border-bottom: 1px solid var(--tertiary); }
+.tool-stream { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .6ch; }
+.tool-stream > * { flex: none; }
+.tool-stream > .color-wheel-panel.color-wheel-panel { flex: 1 1 100%; min-width: 0; }
+.stream-label { white-space: nowrap; }
+.pair { display: inline-flex; align-items: center; gap: .6ch; white-space: nowrap; }
+.stream-break { flex-basis: 100% !important; height: 0; }
+.tool-stream .keyflow-slider { padding: 0; gap: .3ch; --slider-length: 10rem; }
+/* Drag frames: press opens, or hold, slide and release on a choice. A drop-down (color schema) lists its choices
+   under the trigger; an inline frame (recent colors, all brush types) replaces its trigger with the choices, in the row. */
+.tool-stream .keyflow-subkeyframe:is(.stream-dropdown, .stream-inline, .brush-config-menu) { flex-basis: auto !important; }
+.tool-stream .keyflow-subkeyframe.brush-config-menu:has(.subkeyframe-panel) { flex-basis: 100% !important; }
+.drawing-bar .drawing-menu .stream-dropdown .subkeyframe-panel { position: absolute; top: 100%; left: 0; z-index: 30; width: max-content; min-width: 100%;
+  max-width: min(24rem, 90vw); border: 1px solid var(--tertiary); }
+/* While a drop-down is open it hangs over the canvas instead of scrolling the panel it opened from. */
+.drawing-bar .drawing-menu :is(.subkeyframe-panel, .subkeyframe-viewport):has(.stream-dropdown .subkeyframe-panel) { overflow: visible; }
+.tool-stream .keyflow-subkeyframe.stream-inline:has(.subkeyframe-panel) { flex: 0 1 auto !important; min-width: 0; }
+.stream-inline:has(.subkeyframe-panel) > .subkeyframe-trigger { display: none; }
+.drawing-bar .drawing-menu .stream-inline .subkeyframe-panel { width: auto; padding: 0; border: 0; background: transparent; overflow: visible; }
+.drawing-bar .stream-inline .subkeyframe-panel .subkeyframe-world,
+.drawing-bar .stream-inline .subkeyframe-panel .subkeyframe-items { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 .6ch; }
+.stream-inline .subkeyframe-title { display: none; }
+.transform-slider { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+button, .drawing-bar { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.tool-icon { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -.2em; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* The world: a toolbar over a full-size stage, with panes floating on it. */
+.world { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--background); overflow: hidden; }
+.stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; }
+.stage .view { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.pane { position: relative; z-index: 3; flex: none; box-sizing: border-box; width: min(45%, calc(var(--min-box) * 9)); padding: calc(var(--min-box) / 4); overflow: auto; overscroll-behavior: contain;
+  background: var(--background); font-size: var(--tool-font-size); line-height: 1.5; }
+.pane button { font-size: inherit; line-height: inherit; }
+.pane.left { border-right: 1px solid color-mix(in srgb, var(--tertiary) 50%, transparent); }
+.pane.right { border-left: 1px solid color-mix(in srgb, var(--tertiary) 50%, transparent); }
+.pane h2 { font-size: calc(var(--min-box) * .5); margin: 0 0 calc(var(--min-box) / 6); font-weight: 700; }
+.pane h3 { font-size: calc(var(--min-box) * .42); margin: calc(var(--min-box) / 3) 0 calc(var(--min-box) / 8); font-weight: 700; opacity: .8; }
+.pane p { margin: calc(var(--min-box) / 8) 0; }
+.pane ul { list-style: none; margin: 0; padding: 0; }
+.pane .row { margin: calc(var(--min-box) / 10) 0; gap: 2px .8ch; }
+/* What follows a spacer keeps to the right edge, also after the toolbar wraps. */
+.drawing-tools > .spacer { display: none; }
+.drawing-tools > .spacer + * { margin-left: auto; }
+/* On a phone a pane covers the world instead of squeezing it. */
+@media (max-width: 700px) { .pane { position: absolute; inset: 0 auto 0 0; width: 100%; max-width: 100%; } }

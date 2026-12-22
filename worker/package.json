@@ -1,0 +1,18 @@
+{
+  "name": "frame-world-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8788 --var ALLOWED_ORIGINS:",
+    "deploy": "wrangler deploy",
+    "check": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "visual.editor": "link:../../../Projects/productivity/visual.editor-world"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20251201.0",
+    "typescript": "^6.0.3",
+    "wrangler": "^4.50.0"
+  }
+}
