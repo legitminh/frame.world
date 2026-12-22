@@ -34,7 +34,8 @@
 {#if session.may(ROOT)}
   <div class="row"><span>name</span><LineTextBox bind:value={name} label="world name" maxlength={60} onexit={() => { if (name.trim() && name !== root.name) editor.patchObject(ROOT, { name: name.trim() }); else name = root.name; }} /></div>
 {:else}<p>{root.name}</p>{/if}
-<div class="row"><span class="muted">code {session.code}</span><Control onclick={copy}>copy link</Control></div>
+{#if session.serverSet}<div class="row"><span class="muted">code {session.code}</span><Control onclick={copy}>copy link</Control></div>
+{:else}<p class="muted">this site has no world server, so only you can be here. export your world to keep it.</p>{/if}
 {#if session.role.god && session.status === 'live'}
   <div class="row"><Control onclick={() => session.setPublic(!session.isPublic)} aria-pressed={session.isPublic}>listed publicly{session.isPublic ? ' ✓' : ''}</Control></div>
 {/if}

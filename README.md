@@ -1,5 +1,7 @@
 # frame.world
 
+Play at [legitminh.com/frame.world](https://legitminh.com/frame.world/).
+
 Draw a world, put worlds inside it, and play in it together. The interface is [Keyflow](https://github.com/legitminh/keyflow); every drawing feature lives in the visual.editor engine.
 
 ## Run it
@@ -16,7 +18,7 @@ pnpm worker:dev
 pnpm dev
 ```
 
-The two dependencies are linked to local worktrees for now: `~/Projects/keyflow-world` (branch `parallel-holds`) and `~/Projects/productivity/visual.editor-world` (branch `world-engine`). After changing Keyflow there, run `pnpm build` in it. Without the world server the app still works, alone in your own world.
+Keyflow and visual.editor are pinned to commits in `package.json` and, by the same commit, in `pnpm-workspace.yaml`. The worker uses the app's copy of the engine, so install the app first. Without the world server the app still works, alone in your own world.
 
 ## Check it
 

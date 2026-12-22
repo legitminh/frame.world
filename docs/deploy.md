@@ -1,10 +1,6 @@
 # Putting frame.world online
 
-## 1. Pin the two libraries
-
-`package.json` links to local worktrees, which only exist on this computer. Push the branches `parallel-holds` (Keyflow) and `world-engine` (visual.editor), then replace each `link:` with that repository's commit, as chaos.gallery does.
-
-## 2. World server (Cloudflare)
+## 1. World server (Cloudflare)
 
 In `worker/wrangler.jsonc`, `ALLOWED_ORIGINS` must list the site's address. Then:
 
@@ -14,7 +10,7 @@ pnpm worker:deploy
 
 It prints the server's URL.
 
-## 3. Sign-in (Supabase, optional)
+## 2. Sign-in (Supabase, optional)
 
 frame.world can share chaos.gallery's project. Google, email codes and the email sender are then already set up. Otherwise, set those up as chaos.gallery's `docs/accounts.md` describes.
 
@@ -24,12 +20,13 @@ frame.world can share chaos.gallery's project. Google, email codes and the email
 
 Sharing a project means sharing accounts: the same sign-in works in both apps, but each keeps its own name and preferences. The project's emails name one app only.
 
-## 4. The site
+## 3. The site
 
-Build with the values from `.env.example` set, and `BASE_PATH` when the site is not at the root of its domain:
+`.github/workflows/pages.yml` builds `main` and publishes it to GitHub Pages at legitminh.com/frame.world. It reads these repository variables (**Settings → Secrets and variables → Actions → Variables**):
 
-```bash
-BASE_PATH=/frame.world VITE_WORLD_URL=https://… VITE_SUPABASE_URL=https://… VITE_SUPABASE_PUBLISHABLE_KEY=… pnpm build
-```
+| Name | Value |
+| --- | --- |
+| `WORLD_URL` | the world server's URL. Unset: everyone is alone in their own world |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | turn on sign-in. Set them after step 2 |
 
-Serve the `build` folder. There is no Pages workflow yet: it would fail until step 1 is done.
+After changing one, run the **pages** workflow again. The world server is not part of it: deploy that yourself after changing `worker/` or `src/lib/world/protocol.ts`.

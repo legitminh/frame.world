@@ -9,7 +9,7 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import { packOp, packRecord, sanitizeOp, sanitizeRecord, WorldStore, type WorldOp, type WorldRecord } from 'visual.editor/world';
-import { roll, rollText, COMMON_DICE, SPECIAL_DICE } from '../../src/lib/world/dice';
+import { diceHelp, roll, rollText } from '../../src/lib/world/dice';
 import { CHAT_LIMIT, chunks, cleanName, guestUid, isWorldCode, mayApply, userUid, worldCode,
   type AccessRequest, type ChatMessage, type ClientMessage, type Grant, type Member, type Player, type Role, type ServerMessage, type Want, type WorldInfo } from '../../src/lib/world/protocol';
 
@@ -272,7 +272,7 @@ export class World extends DurableObject<Env> {
     if (text.startsWith('/')) {
       const result = roll(text);
       if (result) this.post({ uid: seat.uid, name: seat.name, text: rollText(result), kind: 'roll' });
-      else this.whisper(ws, `dice: /${COMMON_DICE.join(', /')}, or any /d2 to /d1000. ${Object.entries(SPECIAL_DICE).map(([name, die]) => `/${name} (${die.note})`).join('; ')}. add a count and a bonus: /2d6+3.`);
+      else this.whisper(ws, diceHelp());
       return;
     }
     const lower = text.toLowerCase(), pings = [...new Set(this.seated().filter(({ seat: other }) => lower.includes(`@${other.name.toLowerCase()}`) || lower.includes(`@${other.uid}`)).map(({ seat: other }) => other.uid))];

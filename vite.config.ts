@@ -8,9 +8,8 @@ const base: '' | `/${string}` = configuredBase ? `/${configuredBase}` : '';
 
 export default defineConfig({
   plugins: [sveltekit({ adapter: adapter(), paths: { base, relative: true } })],
-  // Linked checkouts bring their own node_modules: everything must share one Svelte and one Keyflow.
+  // Everything must share one Svelte and one Keyflow, also when a library is linked from a checkout.
   resolve: { dedupe: ['svelte', '@legitminh/keyflow'] },
   // visual.editor ships TypeScript sources; let Vite compile them like app code.
-  optimizeDeps: { exclude: ['visual.editor', '@legitminh/keyflow'] },
-  server: { fs: { allow: ['.', '../../Projects/keyflow-world', '../../Projects/productivity/visual.editor-world'] } }
+  optimizeDeps: { exclude: ['visual.editor', '@legitminh/keyflow'] }
 });

@@ -7,9 +7,6 @@
     "deploy": "wrangler deploy",
     "check": "tsc --noEmit -p ."
   },
-  "dependencies": {
-    "visual.editor": "link:../../../Projects/productivity/visual.editor-world"
-  },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20251201.0",
     "typescript": "^6.0.3",

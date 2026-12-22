@@ -36,3 +36,6 @@ export function rollText({ dice, faces, bonus, total }: Roll) {
   const parts = faces.map(tidy).join(' + ') + (bonus ? ` ${bonus > 0 ? '+' : '-'} ${Math.abs(bonus)}` : '');
   return `rolled ${dice}: ${faces.length > 1 || bonus ? `${parts} = ` : ''}${total}`;
 }
+
+/** What to say to a slash command that is not a die. */
+export const diceHelp = () => `dice: /${COMMON_DICE.join(', /')}, or any /d2 to /d1000. ${Object.entries(SPECIAL_DICE).map(([name, die]) => `/${name} (${die.note})`).join('; ')}. add a count and a bonus: /2d6+3.`;

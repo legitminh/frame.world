@@ -38,7 +38,7 @@
 {#if open}
   <section class="chat full" aria-label="chat" data-keyflow-textbox-keep-open onkeydowncapture={(event) => { entered = event.key === 'Enter'; }}>
     <ol bind:this={list} role="log">{#each messages as message, index (index)}{@render line(message)}{/each}</ol>
-    {#if session.status !== 'live'}<p class="muted">chat needs the world server.</p>{/if}
+    {#if session.status === 'offline'}<p class="muted">you are on your own here, so only you see this.</p>{:else if session.status !== 'live'}<p class="muted">not connected.</p>{/if}
     <LineTextBox bind:this={box} bind:value={text} label="message" placeholder="say something, @name to ping, /d20 to roll" maxlength={CHAT_LIMIT} exitOnClickOutside onexit={done} --textbox-width="100%" />
   </section>
 {:else if session.chat.length}

@@ -7,10 +7,6 @@ settings:
 importers:
 
   .:
-    dependencies:
-      visual.editor:
-        specifier: link:../../../Projects/productivity/visual.editor-world
-        version: link:../../../Projects/productivity/visual.editor-world
     devDependencies:
       '@cloudflare/workers-types':
         specifier: ^4.20251201.0

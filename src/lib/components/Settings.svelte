@@ -38,7 +38,7 @@
     <LineTextBox bind:value={profile.name} label="public name" placeholder={profile.uid || 'guest'} maxlength={NAME_LIMIT} onexit={() => { profile.name = profile.name.trim() && cleanName(profile.name); saveProfile(); renamed(); }} /></span>
   <span class="muted">id {profile.uid}</span>
 </div>
-{#if accountsEnabled}<Account />{:else}<p class="muted">this site has no sign-in set up, so everyone is a guest: your world is deleted soon after everyone leaves it.</p>{/if}
+{#if accountsEnabled}<Account />{:else}<p class="muted">this site has no sign-in, so everyone is a guest. export your world to keep it.</p>{/if}
 
 <h2>theme</h2>
 <div class="row">

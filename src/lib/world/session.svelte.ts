@@ -6,7 +6,8 @@
 import { emptyWorld, packOp, packRecord, parseWorld, sanitizeOp, sanitizeRecord, serializeWorld, WorldStore, type WorldOp, type WorldRecord } from 'visual.editor/world';
 import { accessToken, account } from '../account.svelte';
 import { displayName, guestSecret, identify, profile } from '../profile.svelte';
-import { chunks, isWorldCode, mayEdit, worldCode, type AccessRequest, type ChatMessage, type ClientMessage, type Member, type Player, type Role, type ServerMessage, type Want, type WorldInfo } from './protocol';
+import { diceHelp, roll, rollText } from './dice';
+import { CHAT_LIMIT, chunks, isWorldCode, mayEdit, worldCode, type AccessRequest, type ChatMessage, type ClientMessage, type Member, type Player, type Role, type ServerMessage, type Want, type WorldInfo } from './protocol';
 
 const SERVER = (import.meta.env.VITE_WORLD_URL as string | undefined)?.replace(/\/+$/, '') || (import.meta.env.DEV ? 'http://localhost:8788' : '');
 /** A guest's world on its way into the account they are signing in to; survives Google's reload. */
@@ -100,11 +101,13 @@ class WorldSession {
 
   private async connect() {
     const { visit } = this;
-    if (!SERVER) { if (this.own) this.alone('this site has no world server, so you are on your own here. export your world to keep it.'); else this.fail('this site has no world server, so other worlds cannot be visited.'); return; }
+    if (!SERVER) { if (this.own) this.alone(''); else this.fail('this site has no world server, so other worlds cannot be visited.'); return; }
     let token: string | undefined;
     try { token = await accessToken(); } catch { /* signed out */ }
     if (visit !== this.visit) return;
     const socket = this.socket = new WebSocket(`${SERVER.replace(/^http/, 'ws')}/world/${this.code}`);
+    // A server that does not answer must not keep anyone from their own world.
+    setTimeout(() => { if (socket === this.socket && socket.readyState === WebSocket.CONNECTING) { socket.onclose?.(new CloseEvent('close')); socket.close(); } }, 5000);
     socket.onopen = () => this.send({ t: 'hello', name: displayName(), ...(token ? { token } : { secret: guestSecret() }) });
     socket.onmessage = (event) => { if (socket === this.socket) this.receive(JSON.parse(event.data as string) as ServerMessage); };
     socket.onclose = () => {
@@ -193,7 +196,13 @@ class WorldSession {
   read(text: string) { return parseWorld(text); }
   exportText() { return serializeWorld(this.store); }
 
-  say(text: string) { return this.send({ t: 'chat', text }); }
+  say(text: string) {
+    if (this.status !== 'offline') return this.send({ t: 'chat', text });
+    // On your own: talk to yourself, and roll here.
+    const result = text.startsWith('/') ? roll(text) : undefined, note = text.startsWith('/') && !result;
+    this.chat = [...this.chat, { id: 0, uid: note ? '' : profile.uid, name: note ? '' : displayName(), text: result ? rollText(result) : note ? diceHelp() : text.slice(0, CHAT_LIMIT), at: Date.now(), kind: result ? 'roll' as const : note ? 'note' as const : 'say' as const }].slice(-300);
+    return true;
+  }
   place(x: number, y: number) { this.send({ t: 'at', x, y }); }
   rename() { this.send({ t: 'name', name: displayName() }); }
   ask(want: Want, object?: string) { this.send({ t: 'request', want, ...(object ? { object } : {}) }); }
