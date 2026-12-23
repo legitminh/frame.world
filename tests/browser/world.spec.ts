@@ -327,8 +327,36 @@ test('lasso and transform: a selection, or the object at hand, moves and resizes
   // Holding shift leaves the grid.
   await page.keyboard.down('Shift'); await pull([3, 1], [3.3, 1]); await page.keyboard.up('Shift'); expect((await item('far')).x).toBeCloseTo(3.3, 1); await undo();
   // Inside an object with nothing chosen, it is that object that moves, in its parent's coordinates.
-  await button(page, 'transform').click(); await click(page, ...await at(3, 1)); await click(page, ...await at(3, 1)); await settled(page); await expect(page.getByText('inside far')).toBeVisible();
+  await button(page, 'finish the transform').click(); await click(page, ...await at(3, 1)); await click(page, ...await at(3, 1)); await settled(page); await expect(page.getByText('inside far')).toBeVisible();
   await button(page, 'transform').click(); await pull([3, 1], [4.1, 1]); expect(await item('far')).toMatchObject({ x: 4, y: 1, scale: 3 }); await shot(page, 'transform-inside');
+  expect(god.errors).toEqual([]); expect(guest.errors).toEqual([]);
+});
+
+test('the transform tool takes over the toolbar: turning, sizes and reset by fixed keys, seen by others', async ({ browser }) => {
+  const god = await person(browser), { page } = god, guest = await person(browser, `/#world/${await page.evaluate(() => (window as any).frame.session.code)}`), press = async (...keys: string[]) => { for (const key of keys) await page.keyboard.press(key); await page.waitForTimeout(800); };
+  await page.evaluate(() => { const { editor } = (window as any).frame, layer = editor.layer.id; editor.commit([{ put: { kind: 'object', id: 'a', parent: 'root', name: 'a', x: 2, y: 0, scale: 1, layer, order: 1 } }, { put: { kind: 'stroke', id: 's', parent: layer, order: 1, x: 1.5, y: -1, step: 1 / 64, points: [0, 0, 1, 2, 0, 1], color: '#c92a2a', size: .1, minSize: 0, sizePressure: false, opacity: 1, pressureGamma: 1, fine: true } }]); });
+  const item = (id: string, from = page) => from.evaluate((id) => { const { x, y, scale, angle = 0, points } = (window as any).frame.session.store.get(id); return { x, y, scale, angle, end: points?.slice(3, 5) }; }, id);
+  const at = (x: number, y: number) => page.evaluate(([x, y, mx, my]) => { const p = (window as any).frame.view.project({ x, y }, 0, 0), box = document.querySelector('.surface')!.getBoundingClientRect(); return [box.x + p.x - mx, box.y + p.y - my] as [number, number]; }, [x, y, MIDDLE.x, MIDDLE.y] as const);
+  const history = () => page.evaluate(() => (window as any).frame.editor.undos.length), camera = () => page.evaluate(() => (window as any).frame.view.pose.x), slider = page.getByRole('slider', { name: 'rotate' });
+  await button(page, 'transform').click(); await click(page, ...await at(2, 0));
+  const tools = page.getByRole('toolbar', { name: 'transform tools' }); await expect(tools).toBeVisible(); await expect(button(page, 'brush 1')).toHaveCount(0); await expect(button(page, 'finish the transform')).toHaveText('⎋');
+  for (const [name, key] of [['rotate left', 'h'], ['rotate right', 'l'], ['larger', 'k'], ['smaller', 'j']]) await expect(button(page, name).locator('.pending_route')).toHaveText(key);
+  // An object keeps its proportions, and the camera's keys rest.
+  for (const name of ['wider', 'taller', 'narrower', 'shorter']) await expect(button(page, name)).toBeDisabled();
+  const steps = await history(), x = await camera(); await press('l'); expect(await item('a')).toMatchObject({ x: 2, y: 0, angle: 45 }); expect(await history()).toBe(steps + 1); await expect(slider).toHaveAttribute('aria-valuenow', '45');
+  await expect.poll(async () => (await item('a', guest.page)).angle).toBe(45); await press('d', 'w'); expect(await camera()).toBe(x); await shot(page, 'transform-turned');
+  await press('k', 'k', 'j'); expect(await item('a')).toMatchObject({ scale: 2, angle: 45 }); await press('h', 'h'); expect((await item('a')).angle).toBe(-45);
+  await page.keyboard.press('ControlOrMeta+z'); await expect(slider).toHaveAttribute('aria-valuenow', '45'); await page.keyboard.press('ControlOrMeta+Shift+z'); await expect(slider).toHaveAttribute('aria-valuenow', '-45');
+  await button(page, /reset$/).click(); expect(await item('a')).toMatchObject({ scale: 1, angle: 0 });
+  // Held, without snapping, it turns smoothly, as one step.
+  await page.keyboard.press('Shift'); await expect(button(page, 'snap to grid')).toHaveAttribute('aria-pressed', 'false'); const before = await history();
+  await page.keyboard.down('l'); await page.waitForTimeout(900); await page.keyboard.up('l'); await page.waitForTimeout(800); const { angle } = await item('a'); expect(angle).toBeGreaterThan(5); expect(angle % 45).not.toBe(0); expect(await history()).toBe(before + 1); await press('Shift');
+  // Strokes are stretched along their own directions, however they are turned.
+  await press('Escape'); await expect(button(page, 'brush 1')).toBeVisible(); expect((await item('a')).angle).toBe(angle);
+  await button(page, 'lasso').click(); const loop = await Promise.all(([[1, -1.4], [4, -1.4], [4, -.8], [1, -.8]] as const).map(([x, y]) => at(x, y)));
+  await page.mouse.move(MIDDLE.x + loop[0][0], MIDDLE.y + loop[0][1]); await page.mouse.down(); for (const [x, y] of loop.slice(1)) await page.mouse.move(MIDDLE.x + x, MIDDLE.y + y, { steps: 6 }); await page.mouse.up();
+  await button(page, 'transform').click(); await press('l', 'l'); const [u, v] = (await item('s')).end; expect(Math.abs(u)).toBeLessThan(.05); expect(v).toBeCloseTo(2, 1);
+  await press('d'); expect((await item('s')).end[1]).toBeGreaterThan(2.5); await shot(page, 'transform-stretched'); await button(page, /reset$/).click(); expect((await item('s')).end).toEqual([2, 0]);
   expect(god.errors).toEqual([]); expect(guest.errors).toEqual([]);
 });
 

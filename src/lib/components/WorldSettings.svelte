@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button, Icon } from '@legitminh/keyflow';
+  import { Button, ExitButton, Icon } from '@legitminh/keyflow';
   import { emptyWorld, MAX_RADIUS, ROOT, WORLD_GEOMETRIES, WORLD_EXTENSION, type WorldEditor, type WorldGeometry, type WorldRecord } from 'visual.editor';
   import Control from '../sketch/Control.svelte';
   import Overlay from './Overlay.svelte';
@@ -64,5 +64,5 @@
 
 <Overlay bind:open={confirming} label="replace your world" detached>
   <p>replace your world with {next?.label}? you have one world at a time, so everything in your current one is lost unless you exported it.</p>
-  <div class="row"><Control keys="esc" onclick={() => { confirming = false; }}>cancel</Control>{#if session.own}<Control onclick={save}>export mine first</Control>{/if}<Control onclick={replace}>replace</Control></div>
+  <div class="row"><ExitButton label="cancel" on_close={() => { confirming = false; }} />{#if session.own}<Control onclick={save}>export mine first</Control>{/if}<Control onclick={replace}>replace</Control></div>
 </Overlay>

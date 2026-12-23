@@ -15,10 +15,10 @@
     "worker:deploy": "pnpm --dir worker deploy"
   },
   "dependencies": {
-    "@legitminh/keyflow": "github:legitminh/keyflow#62c6b37c6ab072c1704d837dcb7357ceaa5e5a59",
+    "@legitminh/keyflow": "github:legitminh/keyflow#857442781d53e632420755aa6f37a7777c8ca138",
     "@supabase/supabase-js": "^2.120.0",
     "svelte": "^5.57.3",
-    "visual.editor": "github:legitminh/visual.editor#e2f8d629b35c636ae24c94c604b1c6f9cf476f23"
+    "visual.editor": "github:legitminh/visual.editor#5759144b199c01571af4d63d86fddb9aadb040ac"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.1",

@@ -4,7 +4,7 @@
   import { controls, MOVES, type Move } from '../controls.svelte';
 
   /** Movement keys. Holding speeds up, so far places are quick to reach and a tap is still small. */
-  let { travel }: { travel: (right: number, down: number, forward: number) => void } = $props();
+  let { travel, taken = '' }: { /** Keys that mean something else for now. */ taken?: string; travel: (right: number, down: number, forward: number) => void } = $props();
   const START = 420, held = new Map<Move, number>();
   let frame = 0, last = 0;
   const speed = (seconds: number) => START * Math.min(40, 1 + (seconds * 1.7) ** 2.2);
@@ -19,9 +19,11 @@
     travel(right * pace * slant, down * pace * slant, axis('forward', 'backward') * START * Math.min(5, 1 + since) * passed);
     frame = requestAnimationFrame(step);
   }
+  // A key that is taken while it is down is let go of here.
+  $effect(() => { for (const move of MOVES) if (taken.includes(controls.keys[move])) held.delete(move); });
   onDestroy(() => cancelAnimationFrame(frame));
 </script>
 
-{#each MOVES as move (move)}
+{#each MOVES.filter((move) => !taken.includes(controls.keys[move])) as move (move)}
   <HoldLayer keys={controls.keys[move].startsWith('arrow') ? [controls.keys[move]] : controls.keys[move]} on_pressed_down={() => press(move)} on_pressed_up={() => held.delete(move)} />
 {/each}
