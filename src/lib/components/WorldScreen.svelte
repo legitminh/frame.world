@@ -103,14 +103,15 @@
   let menu = $state<SubKeyframeController>(), menuOpen = $state(false);
   /** The eyedropper: which paint gets the color, and the color under the pointer while it is down. */
   let picking = $state<{ paint: Paint; back: WorldTool; color?: string }>();
-  /** Choose a tool; the tool in hand again opens its settings, as in Notework. */
-  function choose(tool: WorldTool) {
+  /** Choose a tool, or one of the brushes; the one in hand again opens its settings, as in Notework. */
+  function choose(tool: WorldTool, brush = kit.brush) {
     input.interrupt(); viewing = false;
+    const other = brush !== kit.brush; kit.brush = brush;
     const current = editor.tools.tool, { back } = picking ?? {}; picking = undefined;
     // Pressing the eyedropper again puts it away.
     if (current === 'eyedropper' && tool === 'eyedropper') { editor.setTools({ tool: back ?? 'select' }); return; }
     if (tool === 'eyedropper') picking = { paint: isPaint(current) ? current : 'brush', back: current };
-    else if (tool === current && hasSettings(tool)) { void menu?.enter(); return; }
+    else if (tool === current && !other && hasSettings(tool)) { void menu?.enter(); return; }
     equip(editor, tool); editor.setTools({ tool });
     if (editor.blocked === 'geometry') notify('3d worlds can only be looked at for now. switch to a 2d geometry in config to draw.');
   }
@@ -259,9 +260,13 @@
 
 {#snippet tool(rank: number, name: WorldTool, label: string = name)}
   <Control priority={rank} glide onclick={() => choose(name)} aria-pressed={tools.tool === name} aria-label={label} title={hasSettings(name) ? `${label} · choose again for settings` : `${label} · touch the world, then lift to take that color`}>
-    {#if name === 'brush'}<SlotIcon color={colorOf('brush') === INK ? ink : colorOf('brush')} />
-    {:else if name === 'eyedropper'}<EyedropperIcon color={picking?.color} />
+    {#if name === 'eyedropper'}<EyedropperIcon color={picking?.color} />
     {:else}<ToolIcon name={name === 'shape' ? kit.shape : name as 'line'} />{/if}</Control>
+{/snippet}
+{#snippet brushes(rank: number)}
+  {#each kit.brushes as { slot }, index (index)}
+    <Control priority={rank + index} glide onclick={() => choose('brush', index)} aria-pressed={tools.tool === 'brush' && kit.brush === index} aria-label={`brush ${index + 1}`} title={`brush ${index + 1} · choose again for settings`}><SlotIcon color={kit.palette[slot] === INK ? ink : kit.palette[slot]} /></Control>
+  {/each}
 {/snippet}
 {#snippet snapping()}
   <Control class="quiet" keys="shift" fire="hold" onclick={switchSnap} aria-pressed={snaps} aria-label="snap to grid" title="snap to grid · tap shift to switch it, hold shift for the opposite"><Icon name={snaps ? 'magnet-filled' : 'magnet'} /></Control>
@@ -301,10 +306,10 @@
         {#if session.role.god && session.status === 'live'}<Control priority={-26} onclick={() => toggle('permission')} aria-pressed={pane === 'permission'}>permission{session.requests.length ? ` (${session.requests.length})` : ''}</Control>{/if}
         {#if editable}
           <span class="gap" aria-hidden="true"></span>
-          {@render tool(-20, 'brush')}{@render tool(-19, 'highlighter')}{@render tool(-18, 'eraser')}{@render tool(-17, 'line')}{@render tool(-16, 'shape', `shape (${kit.shape})`)}{@render tool(-15, 'fill')}{@render tool(-14, 'eyedropper')}
+          {@render brushes(-20)}{@render tool(-16, 'eraser')}{@render tool(-15, 'line')}{@render tool(-14, 'shape', `shape (${kit.shape})`)}{@render tool(-13, 'fill')}{@render tool(-12, 'eyedropper')}
           {@render snapping()}
-          <Control priority={-12} disabled={!canUndo} onclick={() => editor.undo()} aria-label="undo"><ToolIcon name="undo" /></Control>
-          <Control priority={-11} disabled={!canRedo} onclick={() => editor.redo()} aria-label="redo"><ToolIcon name="redo" /></Control>
+          <Control priority={-11} disabled={!canUndo} onclick={() => editor.undo()} aria-label="undo"><ToolIcon name="undo" /></Control>
+          <Control priority={-10} disabled={!canRedo} onclick={() => editor.redo()} aria-label="redo"><ToolIcon name="redo" /></Control>
         {:else if session.role.objects?.length}{@render snapping()}{/if}
       {/if}
       <span class="spacer"></span>

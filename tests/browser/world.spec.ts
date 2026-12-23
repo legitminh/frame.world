@@ -59,7 +59,7 @@ test('moving: held keys speed up, combine, and can be remapped', async ({ browse
 
 test('drawing: brush, shape, fill, eyedropper, eraser, undo and saving', async ({ browser }) => {
   const { page, errors } = await person(browser);
-  await button(page, 'brush').click(); await drag(page, [-300, -100], [-200, 0]); expect(await count(page, 'stroke')).toBe(1);
+  await button(page, 'brush 1').click(); await drag(page, [-300, -100], [-200, 0]); expect(await count(page, 'stroke')).toBe(1);
   await setting(page, /^shape/, /^palette slot 2/); await drag(page, [-50, -50], [150, 100]); expect(await count(page, 'stroke')).toBe(2);
   await button(page, 'fill').click(); await click(page, 50, 20); expect(await count(page, 'stroke')).toBe(3);
   await page.waitForTimeout(100); await shot(page, 'drawing');
@@ -82,8 +82,8 @@ test('drawing: brush, shape, fill, eyedropper, eraser, undo and saving', async (
 
 test('tools: chosen again, a tool shows its settings in place of the toolbar', async ({ browser }) => {
   const { page, errors } = await person(browser), stage = () => page.locator('.surface').boundingBox(), size = page.getByRole('slider', { name: 'brush size' }), before = await stage();
-  await button(page, 'brush').click(); await expect(size).toHaveCount(0); expect(await stage()).toEqual(before);
-  await button(page, 'brush').click(); await expect(size).toBeVisible(); expect(await stage()).toEqual(before); await shot(page, 'brush-settings');
+  await button(page, 'brush 1').click(); await expect(size).toHaveCount(0); expect(await stage()).toEqual(before);
+  await button(page, 'brush 1').click(); await expect(size).toBeVisible(); expect(await stage()).toEqual(before); await shot(page, 'brush-settings');
   const bar = (await page.locator('.drawing-tools').boundingBox())!, panel = (await page.locator('.drawing-menu .subkeyframe-panel').first().boundingBox())!;
   expect(panel.y).toBeLessThanOrEqual(bar.y); expect(panel.width).toBeGreaterThanOrEqual(bar.width); expect(panel.y + panel.height).toBeGreaterThanOrEqual(bar.y + bar.height);
   // Drawing goes on with the settings open, and undo still works.
@@ -92,10 +92,32 @@ test('tools: chosen again, a tool shows its settings in place of the toolbar', a
   await page.locator('.drawing-menu .subkeyframe-back-top').click(); await expect(size).toHaveCount(0);
   // Each tool keeps its own settings; Escape puts the tool away.
   const color = () => page.evaluate(() => (window as any).frame.editor.tools.color);
-  await button(page, 'line').click(); await expect.poll(color).toBe('currentColor'); await button(page, 'brush').click(); await expect.poll(color).toBe('#2f9e44');
+  await button(page, 'line').click(); await expect.poll(color).toBe('currentColor'); await button(page, 'brush 1').click(); await expect.poll(color).toBe('#2f9e44');
   await button(page, 'eraser').click(); await button(page, 'eraser').click(); await expect(page.getByRole('slider', { name: 'eraser size' })).toBeVisible(); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
   await expect(button(page, 'eraser')).toHaveAttribute('aria-pressed', 'false');
-  await page.reload(); await live(page); await button(page, 'brush').click(); await expect.poll(color).toBe('#2f9e44');
+  await page.reload(); await live(page); await button(page, 'brush 1').click(); await expect.poll(color).toBe('#2f9e44');
+  expect(errors).toEqual([]);
+});
+
+test('brushes: four, each with its own color, size and opacity', async ({ browser }) => {
+  const { page, errors } = await person(browser), brush = (index: number) => button(page, `brush ${index}`), size = page.getByRole('slider', { name: 'brush size' });
+  const held = () => page.evaluate(() => { const { tool, color, size } = (window as any).frame.editor.tools; return [tool, color, size].join(' '); });
+  const circle = (index: number) => brush(index).locator('circle').getAttribute('fill');
+  await expect(button(page, /^brush \d/)).toHaveCount(4); await expect(button(page, /highlighter/)).toHaveCount(0);
+  expect([await circle(2), await circle(3), await circle(4)]).toEqual(['#c92a2a', '#1971c2', '#2f9e44']);
+  // Another brush only switches to it; the same one again opens its settings.
+  await brush(1).click(); await expect.poll(held).toBe('brush currentColor 6'); await brush(2).click(); await expect.poll(held).toBe('brush #c92a2a 6'); await expect(size).toHaveCount(0);
+  await expect(brush(2)).toHaveAttribute('aria-pressed', 'true'); await expect(brush(1)).toHaveAttribute('aria-pressed', 'false');
+  await brush(2).click(); await expect(size).toBeVisible(); await button(page, /^palette slot 7/).click(); await button(page, 'brush size value').click(); await page.keyboard.type('90'); await page.keyboard.press('Enter'); await expect.poll(held).toBe('brush #6741d9 90'); await page.keyboard.press('Escape');
+  await expect.poll(held).toBe('brush #6741d9 90'); expect(await circle(2)).toBe('#6741d9');
+  await brush(3).click(); await expect.poll(held).toBe('brush #1971c2 6'); await drag(page, [-200, -60], [-60, 60]); expect(await count(page, 'stroke')).toBe(1);
+  // From another tool, a brush comes back to hand without opening anything.
+  await button(page, 'line').click(); await brush(3).click(); await expect(size).toHaveCount(0); await expect.poll(held).toBe('brush #1971c2 6'); await page.waitForTimeout(200); await shot(page, 'brushes');
+  await page.reload(); await live(page); await expect(brush(2).locator('circle')).toHaveAttribute('fill', '#6741d9'); await brush(2).click(); await expect.poll(held).toBe('brush #6741d9 90');
+  // Settings from before there were four: the only brush becomes the first.
+  await page.evaluate(() => localStorage.setItem('frame.world:kit', JSON.stringify({ paints: { brush: { size: 40, opacity: .5, slot: 2 }, highlighter: { size: 24, opacity: .4, slot: 3 } } })));
+  await page.evaluate(() => { const { setItem } = Storage.prototype; Storage.prototype.setItem = function (key, value) { if (key !== 'frame.world:kit') setItem.call(this, key, value); }; });
+  await page.reload(); await live(page); await brush(1).click(); await expect.poll(held).toBe('brush #e8590c 40'); await brush(4).click(); await expect.poll(held).toBe('brush #2f9e44 6');
   expect(errors).toEqual([]);
 });
 
@@ -111,7 +133,7 @@ test('objects: add, move, open, draw inside and leave', async ({ browser }) => {
   await settled(page); await click(page, ...await spot(page, 'object 1')); await expect(page.getByText('object 1 selected')).toBeVisible(); await expect(page.getByText('inside object 1')).toHaveCount(0);
   await button(page, 'object').click(); await expect(button(page, 'object 1')).toHaveAttribute('aria-pressed', 'true'); await shot(page, 'object-selected');
   await settled(page); await click(page, ...await spot(page, 'object 1')); await settled(page); await expect(page.getByText('inside object 1')).toBeVisible();
-  await button(page, 'brush').click(); await drag(page, [-60, -60], [60, 60]);
+  await button(page, 'brush 1').click(); await drag(page, [-60, -60], [60, 60]);
   await shot(page, 'object');
   expect(await page.evaluate(() => { const { session, editor } = (window as any).frame, stroke = session.store.all().find((record: any) => record.kind === 'stroke'); return session.store.layer(stroke.parent).parent === editor.active; })).toBe(true);
   await button(page, 'add object').click(); expect(await count(page, 'object')).toBe(3);
@@ -158,7 +180,7 @@ test('snapping: objects and shapes go to the grid; shift pauses or switches it',
   // Being on looks the same as being off apart from the magnet, so the key lights it in both.
   await expect.poll(tint).toBe(still); await shot(page, 'snap-on'); await page.keyboard.down('Shift'); await expect.poll(tint).not.toBe(still); await page.waitForTimeout(350); await page.keyboard.up('Shift'); await expect.poll(tint).toBe(still);
   // It also works over a tool's settings, and typing a capital is only typing.
-  await button(page, 'brush').click(); await button(page, 'brush').click(); await page.keyboard.press('Shift'); await expect.poll(() => page.evaluate(() => (window as any).frame.editor.tools.snap)).toBe(false); await page.keyboard.press('Shift'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  await button(page, 'brush 1').click(); await button(page, 'brush 1').click(); await page.keyboard.press('Shift'); await expect.poll(() => page.evaluate(() => (window as any).frame.editor.tools.snap)).toBe(false); await page.keyboard.press('Shift'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
   await button(page, 'chat').click(); await page.waitForTimeout(300); await page.keyboard.press('Shift'); await page.keyboard.type('Hi'); await expect(page.getByRole('textbox', { name: 'message' })).toHaveValue('Hi'); await page.keyboard.press('Escape'); await expect(snap).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByText('tap shift')).toHaveCount(0); await button(page, 'view').click(); await expect(button(page, /turn (left|right)/)).toHaveCount(0); await page.keyboard.press('Escape');
   // Shapes snap at both ends.
@@ -226,18 +248,18 @@ test('together: visiting, permission, chat, pings and dice', async ({ browser })
   await button(god.page, 'object').click(); await button(god.page, 'add object').click(); await button(god.page, 'object').click();
   const guest = await person(browser, `/#world/${code}`);
   await expect.poll(() => count(guest.page, 'object')).toBe(2);
-  await expect(button(guest.page, 'brush')).toHaveCount(0); await expect(button(guest.page, 'permission')).toHaveCount(0);
+  await expect(button(guest.page, 'brush 1')).toHaveCount(0); await expect(button(guest.page, 'permission')).toHaveCount(0);
   await button(guest.page, 'config').click(); await expect(button(guest.page, 'export this world')).toHaveCount(0); await button(guest.page, 'ask god to export').click();
   await button(guest.page, 'object').click(); await button(guest.page, /^ask god to edit/).click();
   await button(god.page, /^permission/).click(); await expect(button(god.page, 'allow')).toHaveCount(2); await shot(god.page, 'permission');
   await button(god.page, 'allow').first().click(); await expect(button(god.page, 'allow')).toHaveCount(1); await button(god.page, 'allow').first().click();
-  await expect(button(guest.page, 'brush')).toBeVisible(); await button(guest.page, 'brush').click(); await drag(guest.page, [-100, -100], [80, 40]);
+  await expect(button(guest.page, 'brush 1')).toBeVisible(); await button(guest.page, 'brush 1').click(); await drag(guest.page, [-100, -100], [80, 40]);
   await expect.poll(() => count(god.page, 'stroke')).toBe(1);
   // They may drag an object they may edit, and god sees it move.
   await guest.page.keyboard.press('Escape'); await guest.page.keyboard.press('Escape'); await settled(guest.page); await shot(guest.page, 'guest-drag');
   const x = () => god.page.evaluate(() => (window as any).frame.session.store.all().find((record: any) => record.kind === 'object' && record.parent).x), from = await x();
   const at = await spot(guest.page, 'object 1'); await drag(guest.page, at, [at[0] + 100, at[1]]); await expect.poll(x).toBeGreaterThan(from);
-  await button(god.page, /^edit world/).click(); await expect(button(guest.page, 'brush')).toHaveCount(0);
+  await button(god.page, /^edit world/).click(); await expect(button(guest.page, 'brush 1')).toHaveCount(0);
   const name = await god.page.evaluate(() => (window as any).frame.session.players.find((player: any) => player.god).name);
   const wide = (await god.page.locator('.chat-line').boundingBox())!;
   await button(guest.page, 'chat').click(); await guest.page.keyboard.type(`hello @${name}`); await guest.page.keyboard.press('Enter');
@@ -264,7 +286,7 @@ test('geometries: sphere can be drawn on, space can be walked', async ({ browser
   await setting(page, /^shape/, /^filled/, /^palette slot 5/); await drag(page, [-60, -60], [160, 160]);
   for (let i = 0; i < 4 && await page.getByText('inside object 1').count(); i++) await page.keyboard.press('Escape');
   await settled(page); await button(page, 'config').click(); await button(page, '2d sphere').click(); await button(page, 'config').click();
-  await button(page, 'brush').click(); await drag(page, [-150, -80], [100, 60]); expect(await count(page, 'stroke')).toBe(2);
+  await button(page, 'brush 1').click(); await drag(page, [-150, -80], [100, 60]); expect(await count(page, 'stroke')).toBe(2);
   await page.keyboard.press('Escape'); await page.keyboard.down('d'); await page.waitForTimeout(300); await page.keyboard.up('d');
   await page.keyboard.down('e'); await page.waitForTimeout(500); await page.keyboard.up('e'); await page.waitForTimeout(100); await shot(page, 'sphere');
   await button(page, 'config').click(); await button(page, '3d space').click(); await button(page, 'config').click(); await page.waitForTimeout(100); await shot(page, 'space');
@@ -282,7 +304,7 @@ test('settings: stylus only, theme and size last', async ({ browser }) => {
   await expect(page.getByRole('heading', { name: 'frame.world' })).toBeVisible(); await expect(page.getByRole('toolbar').getByRole('button')).toHaveText(/enter world$/); await shot(page, 'home');
   await button(page, 'world editor').click(); await button(page, 'on').click(); await page.keyboard.press('Escape');
   await button(page, 'light').click(); await button(page, '× 1.25').click(); await button(page, 'enter world').click(); await live(page);
-  await button(page, 'brush').click(); await drag(page, [0, 0], [90, 50]); expect(await count(page, 'stroke')).toBe(0); expect((await pose(page)).x).not.toBe(0);
+  await button(page, 'brush 1').click(); await drag(page, [0, 0], [90, 50]); expect(await count(page, 'stroke')).toBe(0); expect((await pose(page)).x).not.toBe(0);
   await page.reload(); await live(page); await expect(page.locator('html')).toHaveCSS('color-scheme', 'light'); await shot(page, 'light');
   await page.setViewportSize({ width: 375, height: 760 }); await shot(page, 'phone');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

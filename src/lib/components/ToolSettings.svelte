@@ -4,7 +4,7 @@
   import ColorPalette from '../sketch/ColorPalette.svelte';
   import Control from '../sketch/Control.svelte';
   import ToolIcon from '../sketch/ToolIcon.svelte';
-  import { isPaint, kit, setColor, type Paint } from '../tools.svelte';
+  import { isPaint, kit, setColor, settingsOf, type Paint } from '../tools.svelte';
 
   /** The settings of one tool, laid out as in Notework: size and opacity, then palette and recent, then the color setter. */
   let { tool, ink }: { tool: WorldTool; ink: string } = $props();
@@ -21,12 +21,12 @@
     <Control onclick={() => { kit.filled = !kit.filled; }} aria-pressed={kit.filled}>filled{kit.filled ? ' ✓' : ''}</Control>
     <span class="stream-break" aria-hidden="true"></span>
   {/if}
-  {#if kind !== 'fill'}{@render setter('size', () => kit.paints[kind].size, (size) => { kit.paints[kind].size = size; }, 300, 40)}{/if}
-  {@render setter('opacity', () => Math.round(kit.paints[kind].opacity * 100), (value) => { kit.paints[kind].opacity = value / 100; }, 100, 50, '%')}
+  {#if kind !== 'fill'}{@render setter('size', () => settingsOf(kind).size, (size) => { settingsOf(kind).size = size; }, 300, 40)}{/if}
+  {@render setter('opacity', () => Math.round(settingsOf(kind).opacity * 100), (value) => { settingsOf(kind).opacity = value / 100; }, 100, 50, '%')}
   {#if kind === 'brush'}<Control onclick={() => { kit.pressure = !kit.pressure; }} aria-pressed={kit.pressure}>pen pressure{kit.pressure ? ' ✓' : ''}</Control>{/if}
   <span class="stream-break" aria-hidden="true"></span>
-  <ColorPalette glide palette={kit.palette} selected={kit.paints[kind].slot} recent={kit.recent} ink={INK} inkPreview={ink}
-    onselect={(slot) => { kit.paints[kind].slot = slot; }} onset={(color) => setColor(kind, color)} />
+  <ColorPalette glide palette={kit.palette} selected={settingsOf(kind).slot} recent={kit.recent} ink={INK} inkPreview={ink}
+    onselect={(slot) => { settingsOf(kind).slot = slot; }} onset={(color) => setColor(kind, color)} />
 {/snippet}
 
 <div class="tool-stream">
