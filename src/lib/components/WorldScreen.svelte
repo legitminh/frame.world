@@ -8,6 +8,7 @@
   import ToolIcon from '../sketch/ToolIcon.svelte';
   import { EyedropperIcon } from 'visual.editor/keyflow';
   import Chat from './Chat.svelte';
+  import ChatLine from './ChatLine.svelte';
   import ConfigPane from './ConfigPane.svelte';
   import LayerPane from './LayerPane.svelte';
   import Movement from './Movement.svelte';
@@ -302,6 +303,7 @@
         <Control priority={-29} onclick={() => toggle('layers')} aria-pressed={pane === 'layers'} aria-label="layers" title="layers"><Icon name="layers" /></Control>
         <Control priority={-28} onclick={() => toggle('object')} aria-pressed={pane === 'object'}>object</Control>
         <Control priority={-27} onclick={() => { chatting = !chatting; }} aria-pressed={chatting}>chat</Control>
+        <ChatLine open={() => { chatting = true; }} />
         {#if session.role.god && session.status === 'live'}<Control priority={-26} onclick={() => toggle('permission')} aria-pressed={pane === 'permission'}>permission{session.requests.length ? ` (${session.requests.length})` : ''}</Control>{/if}
         {#if editable}
           <span class="gap" aria-hidden="true"></span>
@@ -333,7 +335,7 @@
         {#if adopting && selected}<span>choose the object to put {nameOf(selected)} in</span>{:else if selected}<span>{nameOf(selected)} selected. click it again to go inside</span>{/if}
         {#if notice}<span>{notice}</span>{/if}
       </div>
-      <Chat bind:open={chatting} openChat={() => { chatting = true; }} />
+      <Chat bind:open={chatting} />
       {#if session.status === 'closed'}
         <div class="closed"><p>{session.error}</p><div class="row"><Control onclick={() => visit()}>go to my world</Control></div></div>
       {/if}

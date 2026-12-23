@@ -204,11 +204,15 @@ test('together: visiting, permission, chat, pings and dice', async ({ browser })
   const at = await spot(guest.page, 'object 1'); await drag(guest.page, at, [at[0] + 100, at[1]]); await expect.poll(x).toBeGreaterThan(from);
   await button(god.page, /^edit world/).click(); await expect(button(guest.page, 'brush')).toHaveCount(0);
   const name = await god.page.evaluate(() => (window as any).frame.session.players.find((player: any) => player.god).name);
+  const wide = (await god.page.locator('.chat-line').boundingBox())!;
   await button(guest.page, 'chat').click(); await guest.page.keyboard.type(`hello @${name}`); await guest.page.keyboard.press('Enter');
   await expect(god.page.getByText('pinged you')).toBeVisible();
   await guest.page.waitForTimeout(150); await guest.page.keyboard.type('/2d6+3'); await guest.page.keyboard.press('Enter');
   await guest.page.waitForTimeout(150); await guest.page.keyboard.type('/r8.0'); await guest.page.keyboard.press('Enter');
-  await expect(god.page.locator('.chat li.roll')).toHaveCount(2);
+  // The toolbar always has the latest on one line of a fixed width, newest at its right end, so nothing around it moves.
+  const line = god.page.locator('.chat-line'); await expect(line.locator('li.roll')).toHaveCount(2); await expect(god.page.locator('.chat')).toHaveCount(0);
+  await settled(god.page);
+  const now = (await line.boundingBox())!, newest = (await line.locator('li').last().boundingBox())!; expect(now).toEqual(wide); expect(newest.x + newest.width).toBeLessThanOrEqual(now.x + now.width + 1); expect(newest.height).toBeLessThan(now.height);
   await shot(guest.page, 'chat'); await shot(god.page, 'chat-summary');
   await guest.page.keyboard.type('wasd'); await guest.page.keyboard.press('Escape'); await expect(guest.page.locator('.chat.full')).toHaveCount(0);
   await expect(god.page.getByText('wasd', { exact: true })).toHaveCount(0);
