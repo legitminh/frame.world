@@ -3,7 +3,7 @@
  * everything is measured from the selection's pivot: moving takes the pivot somewhere, turning and resizing keep it
  * where it is.
  */
-import { applyMat, pointInPolygon, ROOT, SIZE_STEP, turnedTo, UNIT, wrapAngle, type ObjectRecord, type StrokeRecord, type TransformAxis, type WorldEditor } from 'visual.editor';
+import { applyMat, fitScale, pointInPolygon, ROOT, stepScale, turnedTo, UNIT, wrapAngle, type ObjectRecord, type StrokeRecord, type TransformAxis, type WorldEditor } from 'visual.editor';
 import type { Point } from './drags';
 
 export type Item = ObjectRecord | StrokeRecord;
@@ -68,20 +68,30 @@ export function pivotOf(editor: WorldEditor, object: string, items: readonly Ite
   return snap ? snapTo(editor, object, middle) : middle;
 }
 
+/** Everything on the layer in use that this person may change. An object without layers has only objects in it. */
+export function onLayer(editor: WorldEditor): Item[] {
+  const { active, layer, store } = editor;
+  if (layer && (!layer.visible || layer.locked)) return [];
+  return [...layer && editor.may(active) ? store.strokesOf(layer.id) : [], ...store.shownObjects(active).filter((item) => store.layerFor(item)?.id === layer?.id && editor.may(item.id))];
+}
 /** What is entirely inside a loop on the screen, among the strokes and objects of the layer in use. */
 export function lassoed(editor: WorldEditor, path: readonly Point[]): string[] {
-  const { active, layer, store } = editor;
-  if (!layer || path.length < 3) return [];
+  const { active } = editor;
+  if (path.length < 3) return [];
   const inside = (points: Iterable<Point>, at: Item) => { for (const by of points) { const p = toScreen(editor, active, ...away(editor, active, [at.x, at.y], by)); if (!p.visible || !pointInPolygon(p.x, p.y, path)) return false; } return true; };
   function* along({ points }: StrokeRecord): Iterable<Point> { for (let i = 0; i < points.length; i += 3) yield [points[i], points[i + 1]]; }
-  return [...store.strokesOf(layer.id).filter((stroke) => inside(along(stroke), stroke)),
-    ...store.shownObjects(active).filter((item) => store.layerFor(item)?.id === layer.id && editor.may(item.id) && inside(extent(editor, item), item))].map((item) => item.id);
+  return onLayer(editor).filter((item) => inside(item.kind === 'stroke' ? along(item) : extent(editor, item), item)).map((item) => item.id);
 }
 
 /** One object, which turns and grows around its own center. */
 export const single = (items: readonly Item[]) => items.length === 1 && items[0].kind === 'object';
 /** Only strokes can be stretched: an object is as high as it is wide. */
 export const stretches = (items: readonly Item[]) => items.every((item) => item.kind === 'stroke');
+/** The direction in `object` that is right (1, 0) or down (0, 1) on the screen, around a place: objects can be turned. With `straight`, along its own lines. */
+export function onScreen(editor: WorldEditor, object: string, at: Point, by: Point, straight: boolean): Point {
+  const a = toScreen(editor, object, ...at), b = toScreen(editor, object, ...away(editor, object, at, [.01, 0])), angle = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+  return turned(by, -(straight ? Math.round(angle / 90) * 90 : angle));
+}
 /** The handles on the screen. A small selection has only its corners, so there is room to take hold of it. */
 export function handlesOf(editor: WorldEditor, object: string, box: Box, pivot: Point, stretch: boolean, angle = 0) {
   const place = ([h, v]: Handle) => { const p = toScreen(editor, object, ...away(editor, object, pivot, turned([h < 0 ? box.x0 : h > 0 ? box.x1 : (box.x0 + box.x1) / 2, v < 0 ? box.y0 : v > 0 ? box.y1 : (box.y0 + box.y1) / 2], angle))); return { handle: [h, v] as Handle, ...p }; };
@@ -108,30 +118,27 @@ export function placed(editor: WorldEditor, object: string, items: readonly Item
 }
 
 /** One object's size is that of its own square, whatever is drawn beyond it. */
-const ownSize = (items: readonly Item[]) => single(items) ? (items[0] as ObjectRecord).scale * UNIT.width : undefined;
-/**
- * How much things grow when a handle is pulled to `at`, from the pivot. With snapping the size becomes a whole number
- * of squares; for one object that is the size of its own square, whatever is drawn beyond it.
- */
-export function growth(items: readonly Item[], box: Box, [h, v]: Handle, at: Point, snap: number | undefined): Point {
-  const from: Point = [h < 0 ? box.x0 : box.x1, v < 0 ? box.y0 : box.y1], one = ownSize(items);
-  const fit = (by: number, size: number) => { const next = snap && size > 1e-9 ? Math.max(1, Math.round(by * size / snap)) * snap / size : by; return Math.max(SMALLEST, next); };
-  const width = one ?? box.x1 - box.x0, height = one ?? box.y1 - box.y0;
-  // A corner keeps the proportions; an edge stretches.
-  if (h && v) { const long = from[0] ** 2 + from[1] ** 2, by = fit(long ? (at[0] * from[0] + at[1] * from[1]) / long : 1, Math.max(width, height)); return [by, by]; }
-  return h ? [from[0] ? fit(at[0] / from[0], width) : 1, 1] : [1, from[1] ? fit(at[1] / from[1], height) : 1];
+function sizeOf(items: readonly Item[], box: Box): Point {
+  const one = single(items) ? (items[0] as ObjectRecord).scale * UNIT.width : undefined;
+  return one ? [one, one] : [box.x1 - box.x0, box.y1 - box.y0];
 }
 /**
- * How much things grow with one press: to the next whole number of squares when snapping, or else by a tenth of what
- * they were to begin with.
+ * How much things grow when a handle is pulled to `at`, from the pivot. With snapping the upright box around them, turned
+ * by `angle`, becomes a whole number of squares.
  */
-export function grown(items: readonly Item[], box: Box, by: Point, axis: TransformAxis, up: boolean, snap: number | undefined): Point {
-  const one = ownSize(items), was: Point = one ? [one, one] : [box.x1 - box.x0, box.y1 - box.y0], now: Point = [was[0] * by[0], was[1] * by[1]];
-  const side = axis === 'horizontal' ? 0 : axis === 'vertical' ? 1 : now[0] >= now[1] ? 0 : 1, size = now[side];
-  if (!(size > 1e-9)) return by;
-  const next = snap ? Math.max(1, up ? Math.floor(size / snap + 1e-6) + 1 : Math.ceil(size / snap - 1e-6) - 1) * snap : size + (up ? SIZE_STEP : -SIZE_STEP) * was[side];
-  // Never away to nothing, and never larger on the way down.
-  if (!up && (next >= size || next < SIZE_STEP / 2 * was[side] && !snap)) return by;
-  const more = next / size;
-  return [axis === 'vertical' ? by[0] : by[0] * more, axis === 'horizontal' ? by[1] : by[1] * more];
+export function growth(items: readonly Item[], box: Box, [h, v]: Handle, at: Point, snap: number | undefined, angle = 0): Point {
+  const from: Point = [h < 0 ? box.x0 : box.x1, v < 0 ? box.y0 : box.y1], now = sizeOf(items, box);
+  const fit = (by: number, axis: TransformAxis) => Math.max(SMALLEST, snap ? fitScale(now, angle, axis, by, snap) : by);
+  // A corner keeps the proportions; an edge stretches.
+  if (h && v) { const long = from[0] ** 2 + from[1] ** 2, by = fit(long ? (at[0] * from[0] + at[1] * from[1]) / long : 1, 'all'); return [by, by]; }
+  return h ? [from[0] ? fit(at[0] / from[0], 'horizontal') : 1, 1] : [1, from[1] ? fit(at[1] / from[1], 'vertical') : 1];
+}
+/**
+ * How much things have grown after more steps, up or down (below 0): smoothly, or with snapping until the upright box
+ * around them, turned by `angle`, is the next whole number of squares.
+ */
+export function grown(items: readonly Item[], box: Box, by: Point, axis: TransformAxis, steps: number, snap: number | undefined, angle = 0): Point {
+  const was = sizeOf(items, box), now: Point = [was[0] * by[0], was[1] * by[1]], more = stepScale(now, angle, axis, steps, snap), next: Point = [axis === 'vertical' ? by[0] : by[0] * more, axis === 'horizontal' ? by[1] : by[1] * more];
+  // Never away to nothing.
+  return steps < 0 && Math.min(...next) < SMALLEST ? by : next;
 }

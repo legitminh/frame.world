@@ -1,12 +1,12 @@
 <script lang="ts">
   /** The world view: the toolbar, the canvas, movement and the panes. */
   import { onMount, tick as rendered, untrack } from 'svelte';
-  import { ExitButton, HoldLayer, Icon, state_theme, StaticButton } from '@legitminh/keyflow';
+  import { ExitButton, format_shortcut, HoldLayer, Icon, input_platform, state_theme, StaticButton } from '@legitminh/keyflow';
   import { betweenPoses, DRAWING_TOOLS, fromPointerEvents, INK, InputController, ROOT, tipLevels, WorldEditor, WorldRenderer, WorldView, type Pose, type WorldTool } from 'visual.editor';
   import Control from '../sketch/Control.svelte';
   import SlotIcon from '../sketch/SlotIcon.svelte';
   import ToolIcon from '../sketch/ToolIcon.svelte';
-  import { EyedropperIcon, SidePane, ToolPane, TransformTools, type ToolPaneController } from 'visual.editor/keyflow';
+  import { EyedropperIcon, SidePane, SnapKey, ToolPane, TransformTools, type ToolPaneController } from 'visual.editor/keyflow';
   import Chat from './Chat.svelte';
   import ChatLine from './ChatLine.svelte';
   import DragArrows from './DragArrows.svelte';
@@ -93,15 +93,17 @@
   const transformer = new Transformer(editor, { chosen: () => chosen, show: (object, from, to, done) => session.drag(object, from, to, done) });
   const mode = $derived(transformer.mode);
   /** Someone who may edit only some objects can still move and resize those. */
-  const TRANSFORM_KEYS = 'hlkdwjas', movable = $derived(editable || !!session.role.objects?.length);
+  const TRANSFORM_KEYS = 'hlkiojuywasd', movable = $derived(editable || !!session.role.objects?.length);
   function take(next: 'lasso' | 'transform') {
     const same = transformer.mode === next, picked = transformer.picked;
     choose('select');
     if (same) return;
     if (!view.editable) { notify('3d worlds can only be looked at for now.'); return; }
-    if (next === 'lasso') { select(); if (editor.blocked) { explain(); return; } }
+    // Without a lasso both start with the whole layer, whatever was selected before.
+    select();
+    if (next === 'lasso' && editor.blocked) { explain(); return; }
     transformer.mode = next; transformer.picked = picked;
-    if (next === 'transform' && !transformer.target) notify('click an object to transform it, or lasso something first.');
+    notify(next !== 'transform' || transformer.target ? '' : editor.layer && (!editor.layer.visible || editor.layer.locked) ? 'the active layer is hidden or locked.' : 'nothing on this layer to transform.');
   }
   /** Undo and redo end what is going on. */
   function back_in_time(redo: boolean) { input.interrupt(); transformer.cancel(); if (redo) editor.redo(); else editor.undo(); }
@@ -155,17 +157,13 @@
   }
 
   // ---------------------------------------------------------------- snapping
-  /** Shift held gives the opposite of the current mode until it is released; tapped alone, it switches the mode. */
-  let shifted = $state(false), tapped: number | undefined;
-  const TAP = 300, snaps = $derived(kit.snap !== shifted);
-  function hold(down: boolean) { shifted = down; const snap = kit.snap !== down; if (editor.tools.snap !== snap) editor.setTools({ snap }); }
-  function switchSnap() { kit.snap = !kit.snap; hold(shifted); notify(`snapping to the grid is ${kit.snap ? 'on' : 'off'}`); }
-  function shiftDown() { tapped = performance.now(); hold(true); }
-  function shiftUp(cancelled: boolean) {
-    const tap = !cancelled && tapped !== undefined && performance.now() - tapped < TAP; tapped = undefined;
-    hold(false);
-    if (tap) switchSnap();
-  }
+  /** ⌘ or Ctrl held gives the opposite of the current mode until it is released; tapped alone, it switches the mode. */
+  let inverted = $state(false);
+  const snaps = $derived(kit.snap !== inverted);
+  function hold(held: boolean) { inverted = held; const snap = kit.snap !== held; if (editor.tools.snap !== snap) editor.setTools({ snap }); }
+  function switchSnap() { kit.snap = !kit.snap; hold(inverted); notify(`snapping to the grid is ${kit.snap ? 'on' : 'off'}`); }
+  const snapKey = new SnapKey({ hold, toggle: switchSnap });
+  onMount(() => snapKey.watch());
 
   // ---------------------------------------------------------------- pointer
   let press: { x: number; y: number; object?: string; /** Where a dragged object was, and is. */ from?: Point; to?: Point; /** What of the selection was taken hold of. */ grip?: Grip; state: 'down' | 'pan' | 'move' | 'loop' | 'grip'; lastX: number; lastY: number } | undefined, pinch: { scale: number; x: number; y: number } | undefined;
@@ -259,7 +257,7 @@
   let grip = $state.raw<Grip>();
   function pointer(event: PointerEvent, phase: 'down' | 'move' | 'up' | 'cancel') {
     if (!stage) return;
-    if (phase === 'down') { tapped = undefined; event.preventDefault(); stage.setPointerCapture(event.pointerId); }
+    if (phase === 'down') { event.preventDefault(); stage.setPointerCapture(event.pointerId); }
     input.options.penOnly = controls.penOnly && DRAWING_TOOLS.includes(editor.tools.tool); input.options.smoothing = editor.tools.tool === 'brush' ? editor.tools.brush.smoothing : 0;
     const rect = stage.getBoundingClientRect();
     for (const point of fromPointerEvents(event, rect, phase)) input.handle(point);
@@ -269,7 +267,7 @@
   function wheel(event: WheelEvent) {
     event.preventDefault();
     const rect = stage!.getBoundingClientRect(), x = event.clientX - rect.left, y = event.clientY - rect.top, unit = event.deltaMode === 1 ? 20 : event.deltaMode === 2 ? view.height : 1;
-    // With shift, browsers turn a wheel sideways; here shift only means snapping.
+    // With shift, browsers turn a wheel sideways; here it zooms like any other.
     const sideways = event.shiftKey && !event.deltaY && !fromTouchpad(event), dx = sideways ? 0 : event.deltaX * unit, dy = (sideways ? event.deltaX : event.deltaY) * unit;
     // Browsers report a pinch as a wheel with Control held.
     if (event.ctrlKey || event.metaKey) steer(() => view.zoomBy(Math.exp(-dy / 100), x, y));
@@ -300,7 +298,7 @@
   $effect(() => { const next = geometry; if (next === shaped) return; shaped = next; untrack(() => { cancelAnimationFrame(flight); returns = []; view.setGeometry(next ?? 'plane', session.store.root.radius); view.home(); renderer?.request(); }); });
   $effect(() => { const tool = held; void JSON.stringify(kit); untrack(() => equip(editor, tool)); saveKit(); });
   // The kit can also be replaced as a whole, when a player's data is.
-  $effect(() => { void kit.snap; untrack(() => hold(shifted)); });
+  $effect(() => { void kit.snap; untrack(() => hold(inverted)); });
   $effect(() => { if (pane === 'permission' && !session.role.god) pane = undefined; });
   $effect(() => { if (!editable && tools.tool !== 'select') { void menu?.exit(); picking = undefined; editor.setTools({ tool: 'select' }); } });
   $effect(() => { if (mode && (geometry === 'space' || !(mode === 'lasso' ? editable : movable))) untrack(() => { transformer.clear(); transformer.mode = undefined; }); });
@@ -319,10 +317,10 @@
   {/each}
 {/snippet}
 {#snippet mover(name: 'lasso' | 'transform', rank: number)}
-  <Control priority={rank} glide onclick={() => take(name)} aria-pressed={mode === name} aria-label={name} title={name === 'lasso' ? 'lasso · select strokes and objects of this layer' : 'transform · move, turn and resize what is selected, or this object'}><ToolIcon {name} /></Control>
+  <Control priority={rank} glide onclick={() => take(name)} aria-pressed={mode === name} aria-label={name} title={name === 'lasso' ? 'lasso · select strokes and objects of this layer' : 'transform · move, turn and resize what is selected, or the whole layer'}><ToolIcon {name} /></Control>
 {/snippet}
 {#snippet snapping()}
-  <Control class="quiet" keys="shift" fire="hold" onclick={switchSnap} aria-pressed={snaps} aria-label="snap to grid" title="snap to grid · tap shift to switch it, hold shift for the opposite"><Icon name={snaps ? 'magnet-filled' : 'magnet'} /></Control>
+  <Control class="quiet" keys="mod" fire="hold" onclick={switchSnap} aria-pressed={snaps} aria-label="snap to grid" title={`snap to grid · tap ${format_shortcut('mod', $input_platform)} to switch it, hold it for the opposite`}><Icon name={snaps ? 'magnet-filled' : 'magnet'} /></Control>
 {/snippet}
 {#snippet history_icons()}
   <Control bare disabled={!canUndo} onclick={() => back_in_time(false)} aria-label="undo"><ToolIcon name="undo" /></Control>
@@ -330,8 +328,7 @@
 {/snippet}
 {#snippet history()}
   <!-- Keyflow takes the key, so neither the browser nor anything else on the page acts on it. -->
-  <HoldLayer keys="shift" on_pressed_down={shiftDown} on_pressed_up={(event) => shiftUp(event.cancelled)} />
-  <HoldLayer keys="mod">
+  <HoldLayer keys="mod" on_pressed_down={() => snapKey.down()} on_pressed_up={(event) => snapKey.up(event.cancelled)}>
     {#snippet children(held)}
       <section class="sheet" class:held aria-label="shortcuts" aria-hidden={!held}>
         <StaticButton keys="z" on_close={() => back_in_time(false)}>undo</StaticButton>
@@ -341,15 +338,13 @@
   </HoldLayer>
 {/snippet}
 
-<!-- Another key while shift is down makes it something other than a tap. -->
-<svelte:window onkeydowncapture={(event) => { if (event.key !== 'Shift') tapped = undefined; }} />
 <!-- The transform tool's keys are its own while it is in hand. -->
 <Movement taken={mode === 'transform' ? TRANSFORM_KEYS : ''} travel={(right, down, forward) => steer(() => view.travel(right, down, forward))} />
 <div class="world">
   <div class="drawing-bar">
     <div class="drawing-tools" role="toolbar" aria-label={mode === 'transform' ? 'transform tools' : viewing ? 'view tools' : 'world tools'}>
       {#if mode === 'transform'}
-        <TransformTools angle={transformer.angle} snap={snaps} stretch={transformer.stretch} snapping={snapping} onturn={(angle) => transformer.turn(angle)} onsize={(axis, up) => transformer.size(axis, up)} onreset={() => transformer.reset()} onexit={() => choose('select')}>
+        <TransformTools angle={transformer.angle} snap={snaps} stretch={transformer.stretch} snapping={snapping} onturn={(angle) => transformer.turn(angle)} onsize={(axis, steps) => transformer.size(axis, steps)} onmove={(right, down) => transformer.shift(right, down)} onreset={() => transformer.reset()} onexit={() => choose('select')}>
           {@render history_icons()}
         </TransformTools>
       {:else}

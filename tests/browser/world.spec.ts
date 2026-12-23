@@ -187,8 +187,8 @@ test('objects: add, move, open, draw inside and leave', async ({ browser }) => {
   expect(errors).toEqual([]);
 });
 
-test('snapping: objects and shapes go to the grid; shift pauses or switches it', async ({ browser }) => {
-  const { page, errors } = await person(browser), snap = button(page, 'snap to grid');
+test('snapping: objects and shapes go to the grid; ⌘ or Ctrl pauses or switches it', async ({ browser }) => {
+  const { page, errors } = await person(browser), mod = await page.evaluate(() => /Mac/.test(navigator.platform)) ? 'Meta' : 'Control', snap = button(page, 'snap to grid');
   await expect(snap).toHaveAttribute('aria-pressed', 'true');
   await button(page, 'setting').click(); await button(page, 'add object').click(); await button(page, 'setting').click(); await settled(page);
   const item = () => page.evaluate(() => { const { x, y } = (window as any).frame.session.store.all().find((record: any) => record.kind === 'object' && record.parent); return [x, y]; });
@@ -197,29 +197,29 @@ test('snapping: objects and shapes go to the grid; shift pauses or switches it',
   await by(90, 50); expect(await item()).toEqual([start[0] + 1, start[1] + 1]);
   // Held: free, and back on afterwards. The magnet is filled only while it pulls.
   const magnet = snap.locator('svg'); await expect(magnet).toHaveAttribute('data-icon', 'magnet-filled'); await shot(page, 'snap-on');
-  await page.keyboard.down('Shift'); await expect(magnet).toHaveAttribute('data-icon', 'magnet'); await expect(snap).toHaveAttribute('aria-pressed', 'false'); await page.waitForTimeout(350); await by(30, 20); await page.keyboard.up('Shift');
+  await page.keyboard.down(mod); await expect(magnet).toHaveAttribute('data-icon', 'magnet'); await expect(snap).toHaveAttribute('aria-pressed', 'false'); await page.waitForTimeout(350); await by(30, 20); await page.keyboard.up(mod);
   expect(whole(await item())).toBe(false); await expect(snap).toHaveAttribute('aria-pressed', 'true');
   await expect(magnet).toHaveAttribute('data-icon', 'magnet-filled');
-  // Tapped: off until tapped again. A shortcut with shift is not a tap.
-  await page.keyboard.press('Shift'); await expect(magnet).toHaveAttribute('data-icon', 'magnet'); await shot(page, 'snap-off'); await expect(snap).toHaveAttribute('aria-pressed', 'false'); await by(20, 25); expect(whole(await item())).toBe(false);
+  // Tapped: off until tapped again. A shortcut is not a tap.
+  await page.keyboard.press(mod); await expect(magnet).toHaveAttribute('data-icon', 'magnet'); await shot(page, 'snap-off'); await expect(snap).toHaveAttribute('aria-pressed', 'false'); await by(20, 25); expect(whole(await item())).toBe(false);
   // Held while off: on until released.
-  await page.keyboard.down('Shift'); await expect(magnet).toHaveAttribute('data-icon', 'magnet-filled'); await page.waitForTimeout(350); await by(20, 25); await page.keyboard.up('Shift');
+  await page.keyboard.down(mod); await expect(magnet).toHaveAttribute('data-icon', 'magnet-filled'); await page.waitForTimeout(350); await by(20, 25); await page.keyboard.up(mod);
   expect(whole(await item())).toBe(true); await expect(magnet).toHaveAttribute('data-icon', 'magnet');
-  // The magnet carries the shift key and is lit while it is down, which nothing else gets to act on. Moving still works.
-  await expect(snap).toContainText('⇧'); const tint = () => snap.locator('.content').evaluate((element) => getComputedStyle(element).backgroundColor);
+  // The magnet carries the key and is lit while it is down, which nothing else gets to act on.
+  await expect(snap).toContainText(mod === 'Meta' ? '⌘' : 'ctrl', { ignoreCase: true }); const tint = () => snap.locator('.content').evaluate((element) => getComputedStyle(element).backgroundColor);
   await page.waitForTimeout(400); const still = await tint();
-  await page.evaluate(() => { (window as any).taken = []; addEventListener('keydown', (event) => { if (event.key === 'Shift') (window as any).taken.push(event.defaultPrevented); }); });
-  await page.keyboard.down('Shift'); await expect.poll(tint).not.toBe(still); await shot(page, 'shift-held');
-  const from = await pose(page); await page.keyboard.down('d'); await page.waitForTimeout(200); await page.keyboard.up('d'); expect((await pose(page)).x).toBeGreaterThan(from.x);
-  await page.keyboard.up('Shift'); await expect(magnet).toHaveAttribute('data-icon', 'magnet'); expect(await page.evaluate(() => (window as any).taken)).toEqual([true]);
-  await page.keyboard.press('Shift'); await expect(snap).toHaveAttribute('aria-pressed', 'true'); await page.keyboard.press('Meta+Shift+z'); await expect(snap).toHaveAttribute('aria-pressed', 'true');
+  await page.evaluate(() => { (window as any).taken = []; addEventListener('keydown', (event) => { if (event.key === 'Meta' || event.key === 'Control') (window as any).taken.push(event.defaultPrevented); }); });
+  await page.keyboard.down(mod); await expect.poll(tint).not.toBe(still); await shot(page, 'snap-held');
+  await page.waitForTimeout(350);
+  await page.keyboard.up(mod); await expect(magnet).toHaveAttribute('data-icon', 'magnet'); expect(await page.evaluate(() => (window as any).taken)).toEqual([true]);
+  await page.keyboard.press(mod); await expect(snap).toHaveAttribute('aria-pressed', 'true'); await page.keyboard.press('ControlOrMeta+Shift+z'); await expect(snap).toHaveAttribute('aria-pressed', 'true'); await page.keyboard.press('Shift'); await expect(snap).toHaveAttribute('aria-pressed', 'true');
   await by(5, 40); expect(whole(await item())).toBe(true);
   // Being on looks the same as being off apart from the magnet, so the key lights it in both.
-  await expect.poll(tint).toBe(still); await shot(page, 'snap-on'); await page.keyboard.down('Shift'); await expect.poll(tint).not.toBe(still); await page.waitForTimeout(350); await page.keyboard.up('Shift'); await expect.poll(tint).toBe(still);
+  await expect.poll(tint).toBe(still); await shot(page, 'snap-on'); await page.keyboard.down(mod); await expect.poll(tint).not.toBe(still); await page.waitForTimeout(350); await page.keyboard.up(mod); await expect.poll(tint).toBe(still);
   // It also works over a tool's settings, and typing a capital is only typing.
-  await button(page, 'brush 1').click(); await button(page, 'brush 1').click(); await page.keyboard.press('Shift'); await expect.poll(() => page.evaluate(() => (window as any).frame.editor.tools.snap)).toBe(false); await page.keyboard.press('Shift'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-  await button(page, 'chat').click(); await page.waitForTimeout(300); await page.keyboard.press('Shift'); await page.keyboard.type('Hi'); await expect(page.getByRole('textbox', { name: 'message' })).toHaveValue('Hi'); await page.keyboard.press('Escape'); await expect(snap).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByText('tap shift')).toHaveCount(0); await button(page, 'view').click(); await expect(button(page, /turn (left|right)/)).toHaveCount(0); await page.keyboard.press('Escape');
+  await button(page, 'brush 1').click(); await button(page, 'brush 1').click(); await page.keyboard.press(mod); await expect.poll(() => page.evaluate(() => (window as any).frame.editor.tools.snap)).toBe(false); await page.keyboard.press(mod); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  await button(page, 'chat').click(); await page.waitForTimeout(300); await page.keyboard.press(mod); await page.keyboard.type('Hi'); await expect(page.getByRole('textbox', { name: 'message' })).toHaveValue('Hi'); await page.keyboard.press('Escape'); await expect(snap).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText(/tap (⌘|ctrl)/i)).toHaveCount(0); await button(page, 'view').click(); await expect(button(page, /turn (left|right)/)).toHaveCount(0); await page.keyboard.press('Escape');
   // Zooming only looks closer: the lines stay a unit apart in the world, and so does snapping.
   const gaps = () => page.evaluate(async () => { const { view, editor, renderer } = (window as any).frame, home = view.pose, out: number[][] = [];
     for (const zoom of [20, 64, 200, 600]) { view.pose = { ...home, x: 0.5, y: 0.5, zoom }; renderer.render(); const { width, height } = view, at: number[] = [], row = Math.floor(height / 2 + zoom * 0.25); let on = false;
@@ -300,7 +300,7 @@ test('setting: the world and its objects are edited in one pane, going down to c
   expect(errors).toEqual([]);
 });
 
-test('lasso and transform: a selection, or the object at hand, moves and resizes around its pivot, on the grid', async ({ browser }) => {
+test('lasso and transform: a selection, the whole layer or one object moves and resizes around its pivot, on the grid', async ({ browser }) => {
   const god = await person(browser), { page } = god, guest = await person(browser, `/#world/${await page.evaluate(() => (window as any).frame.session.code)}`);
   /** Two objects and a stroke on the grid, and one object apart. */
   await page.evaluate(() => { const { editor, session } = (window as any).frame, layer = editor.layer.id, put = (id: string, x: number, y: number) => ({ put: { kind: 'object', id, parent: 'root', name: id, x, y, scale: 1, layer, order: 1 } });
@@ -320,15 +320,19 @@ test('lasso and transform: a selection, or the object at hand, moves and resizes
   await undo(); expect(await item('a')).toMatchObject({ x: -3, y: 0 }); await page.keyboard.press('ControlOrMeta+Shift+z'); expect(await item('a')).toMatchObject({ x: -2, y: -1 }); await undo();
   // Clear removes just the selection.
   await button(page, 'clear selected').click(); expect(await count(page, 'object')).toBe(2); expect(await count(page, 'stroke')).toBe(0); await undo(); expect(await count(page, 'object')).toBe(4);
-  // Transform takes the object that is clicked: pulled by a corner it covers whole squares, around its center.
-  await button(page, 'transform').click(); await click(page, ...await at(4, 0)); await expect(marks.locator('.handle')).toHaveCount(4); await expect(page.getByText('inside far')).toHaveCount(0);
+  // Transform takes the whole layer to begin with, whatever was selected before.
+  await click(page, ...await at(4, 0)); await button(page, 'transform').click(); await pull([4, 0], [5.1, 1]); expect(await item('far')).toMatchObject({ x: 5, y: 1 }); expect(await item('a')).toMatchObject({ x: -2, y: 1 }); expect(await item('s')).toMatchObject({ x: -2, y: 2 }); await shot(page, 'transform-layer');
+  await undo(); expect(await item('far')).toMatchObject({ x: 4, y: 0 }); expect(await item('a')).toMatchObject({ x: -3, y: 0 });
+  // Then it takes the object that is clicked: pulled by a corner it covers whole squares, around its center.
+  await click(page, ...await at(4, 0)); await expect(marks.locator('.handle')).toHaveCount(4); await expect(page.getByText('inside far')).toHaveCount(0);
   await pull([4.5, .5], [5.4, 1.4]); expect(await item('far')).toMatchObject({ x: 4, y: 0, scale: 3 }); await shot(page, 'transform');
   await pull([4, 0], [3.1, 1.1]); expect(await item('far')).toMatchObject({ x: 3, y: 1, scale: 3 });
-  // Holding shift leaves the grid.
-  await page.keyboard.down('Shift'); await pull([3, 1], [3.3, 1]); await page.keyboard.up('Shift'); expect((await item('far')).x).toBeCloseTo(3.3, 1); await undo();
-  // Inside an object with nothing chosen, it is that object that moves, in its parent's coordinates.
-  await button(page, 'finish the transform').click(); await click(page, ...await at(3, 1)); await click(page, ...await at(3, 1)); await settled(page); await expect(page.getByText('inside far')).toBeVisible();
-  await button(page, 'transform').click(); await pull([3, 1], [4.1, 1]); expect(await item('far')).toMatchObject({ x: 4, y: 1, scale: 3 }); await shot(page, 'transform-inside');
+  // Holding ⌘ or Ctrl leaves the grid.
+  await page.keyboard.down('ControlOrMeta'); await page.waitForTimeout(350); await pull([3, 1], [3.3, 1]); await page.keyboard.up('ControlOrMeta'); expect((await item('far')).x).toBeCloseTo(3.3, 1); await undo();
+  // Inside an object it is that object's layer: what is in it moves, and it stays.
+  await button(page, 'finish the transform').click(); await page.evaluate(() => { const { editor, session } = (window as any).frame, own = session.store.layersOf('far')[0]?.id; editor.commit([{ put: { kind: 'object', id: 'in', parent: 'far', name: 'in', x: 0, y: 0, scale: .2, ...(own ? { layer: own } : {}), order: 1 } }]); });
+  await click(page, ...await at(4, 2)); await click(page, ...await at(4, 2)); await settled(page); await expect(page.getByText('inside far')).toBeVisible();
+  await button(page, 'transform').click(); await page.keyboard.press('d'); await page.waitForTimeout(800); expect((await item('in')).x).toBeCloseTo(.1, 6); expect(await item('far')).toMatchObject({ x: 3, y: 1, scale: 3 }); await shot(page, 'transform-inside');
   expect(god.errors).toEqual([]); expect(guest.errors).toEqual([]);
 });
 
@@ -340,23 +344,32 @@ test('the transform tool takes over the toolbar: turning, sizes and reset by fix
   const history = () => page.evaluate(() => (window as any).frame.editor.undos.length), camera = () => page.evaluate(() => (window as any).frame.view.pose.x), slider = page.getByRole('slider', { name: 'rotate' });
   await button(page, 'transform').click(); await click(page, ...await at(2, 0));
   const tools = page.getByRole('toolbar', { name: 'transform tools' }); await expect(tools).toBeVisible(); await expect(button(page, 'brush 1')).toHaveCount(0); await expect(button(page, 'finish the transform')).toHaveText('⎋');
-  for (const [name, key] of [['rotate left', 'h'], ['rotate right', 'l'], ['larger', 'k'], ['smaller', 'j']]) await expect(button(page, name).locator('.pending_route')).toHaveText(key);
-  // An object keeps its proportions, and the camera's keys rest.
+  for (const [name, key] of [['rotate left', 'h'], ['rotate right', 'l'], ['larger', 'k'], ['smaller', 'j'], ['move up', 'w'], ['move left', 'a'], ['move down', 's'], ['move right', 'd']]) await expect(button(page, name).locator('.pending_route')).toHaveText(key);
+  // An object keeps its proportions.
   for (const name of ['wider', 'taller', 'narrower', 'shorter']) await expect(button(page, name)).toBeDisabled();
   const steps = await history(), x = await camera(); await press('l'); expect(await item('a')).toMatchObject({ x: 2, y: 0, angle: 45 }); expect(await history()).toBe(steps + 1); await expect(slider).toHaveAttribute('aria-valuenow', '45');
-  await expect.poll(async () => (await item('a', guest.page)).angle).toBe(45); await press('d', 'w'); expect(await camera()).toBe(x); await shot(page, 'transform-turned');
-  await press('k', 'k', 'j'); expect(await item('a')).toMatchObject({ scale: 2, angle: 45 }); await press('h', 'h'); expect((await item('a')).angle).toBe(-45);
-  await page.keyboard.press('ControlOrMeta+z'); await expect(slider).toHaveAttribute('aria-valuenow', '45'); await page.keyboard.press('ControlOrMeta+Shift+z'); await expect(slider).toHaveAttribute('aria-valuenow', '-45');
+  await expect.poll(async () => (await item('a', guest.page)).angle).toBe(45);
+  // The movement keys move it by squares, and the camera rests. Two at once go diagonally.
+  await press('d', 'w'); expect(await item('a')).toMatchObject({ x: 3, y: -1 }); await page.keyboard.down('a'); await page.keyboard.down('s'); await page.waitForTimeout(150); await page.keyboard.up('a'); await page.keyboard.up('s'); await page.waitForTimeout(800); expect(await item('a')).toMatchObject({ x: 2, y: 0 }); expect(await camera()).toBe(x); await shot(page, 'transform-turned');
+  // Turned, the box around it covers whole squares.
+  await press('k', 'k', 'j'); const { scale } = await item('a'); expect(scale * Math.SQRT2).toBeCloseTo(2, 6); await press('h', 'h'); expect((await item('a')).angle).toBe(-45); await expect(slider).toHaveAttribute('aria-valuenow', '315');
+  await page.keyboard.press('ControlOrMeta+z'); await expect(slider).toHaveAttribute('aria-valuenow', '45'); await page.keyboard.press('ControlOrMeta+Shift+z'); await expect(slider).toHaveAttribute('aria-valuenow', '315');
+  // It goes round and round, also with the slider's own buttons.
+  await press('l'); await expect(slider).toHaveAttribute('aria-valuenow', '0'); await button(page, /Decrease rotate/).click(); await expect(slider).toHaveAttribute('aria-valuenow', '315'); await button(page, /Increase rotate/).click(); await expect(slider).toHaveAttribute('aria-valuenow', '0');
   await button(page, /reset$/).click(); expect(await item('a')).toMatchObject({ scale: 1, angle: 0 });
-  // Held, without snapping, it turns smoothly, as one step.
-  await page.keyboard.press('Shift'); await expect(button(page, 'snap to grid')).toHaveAttribute('aria-pressed', 'false'); const before = await history();
-  await page.keyboard.down('l'); await page.waitForTimeout(900); await page.keyboard.up('l'); await page.waitForTimeout(800); const { angle } = await item('a'); expect(angle).toBeGreaterThan(5); expect(angle % 45).not.toBe(0); expect(await history()).toBe(before + 1); await press('Shift');
+  // Without snapping a tap is one small step; held, it goes smoothly and ever faster, as one step of the history.
+  await page.keyboard.press('ControlOrMeta'); await expect(button(page, 'snap to grid')).toHaveAttribute('aria-pressed', 'false'); await press('l'); expect((await item('a')).angle).toBeCloseTo(1, 6); await press('k'); expect((await item('a')).scale).toBeCloseTo(1.1, 6);
+  const before = await history(); await page.keyboard.down('l'); await page.waitForTimeout(900); const early = (await item('a')).angle; await page.waitForTimeout(500); await page.keyboard.up('l'); await page.waitForTimeout(800);
+  const { angle } = await item('a'), turned = (angle - early + 360) % 360; expect(early).toBeGreaterThan(5); expect(turned).toBeGreaterThan(early); expect(angle % 1).not.toBe(0); expect(await history()).toBe(before + 1);
+  await page.keyboard.down('k'); await page.waitForTimeout(700); await page.keyboard.up('k'); await page.waitForTimeout(800); const large = (await item('a')).scale; expect(large).toBeGreaterThan(1.2); expect(Math.abs(large * 10 - Math.round(large * 10))).toBeGreaterThan(1e-6);
+  await press('ControlOrMeta');
   // Strokes are stretched along their own directions, however they are turned.
   await press('Escape'); await expect(button(page, 'brush 1')).toBeVisible(); expect((await item('a')).angle).toBe(angle);
   await button(page, 'lasso').click(); const loop = await Promise.all(([[1, -1.4], [4, -1.4], [4, -.8], [1, -.8]] as const).map(([x, y]) => at(x, y)));
   await page.mouse.move(MIDDLE.x + loop[0][0], MIDDLE.y + loop[0][1]); await page.mouse.down(); for (const [x, y] of loop.slice(1)) await page.mouse.move(MIDDLE.x + x, MIDDLE.y + y, { steps: 6 }); await page.mouse.up();
   await button(page, 'transform').click(); await press('l', 'l'); const [u, v] = (await item('s')).end; expect(Math.abs(u)).toBeLessThan(.05); expect(v).toBeCloseTo(2, 1);
-  await press('d'); expect((await item('s')).end[1]).toBeGreaterThan(2.5); await shot(page, 'transform-stretched'); await button(page, /reset$/).click(); expect((await item('s')).end).toEqual([2, 0]);
+  for (const [name, key] of [['wider', 'i'], ['taller', 'o'], ['narrower', 'u'], ['shorter', 'y']]) await expect(button(page, name).locator('.pending_route')).toHaveText(key);
+  await press('i'); expect((await item('s')).end[1]).toBeGreaterThan(2.5); await shot(page, 'transform-stretched'); await button(page, /reset$/).click(); expect((await item('s')).end).toEqual([2, 0]);
   expect(god.errors).toEqual([]); expect(guest.errors).toEqual([]);
 });
 

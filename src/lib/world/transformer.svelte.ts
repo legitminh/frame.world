@@ -1,7 +1,7 @@
 /** The lasso and transform tools: what is selected, and how it has been moved, turned and resized. */
 import { ROOT, wrapAngle, type StrokeRecord, type TransformAxis, type WorldEditor, type WorldOp } from 'visual.editor';
 import type { Point } from './drags';
-import { away, boxOf, gap, growth, grown, handlesOf, lassoed, pivotOf, placed, relative, single, snapTo, stretches, toScreen, turned, type Box, type Change, type Handle, type Item } from './transform';
+import { away, boxOf, gap, growth, grown, handlesOf, lassoed, onLayer, onScreen, pivotOf, placed, relative, single, snapTo, stretches, toScreen, turned, type Box, type Change, type Handle, type Item } from './transform';
 
 export type Grip = Handle | 'pivot' | 'inside';
 interface State { items: readonly Item[]; change: Change }
@@ -40,15 +40,15 @@ export class Transformer {
     /** The object chosen with a click. */ chosen: () => string | undefined;
     /** Show everyone how far objects have moved. */ show: (object: string, from: Point, to: Point, done: boolean) => void }) {}
 
-  /** What the tools act on: what the lasso took, or else the chosen object, or else the open one, which sits in its parent. */
+  /** What the tools act on: what the lasso took, or else the chosen object, or else everything on the layer in use. */
   get target(): { object: string; items: Item[] } | undefined {
     const { editor } = this, { store, active } = editor;
     if (!this.mode || !editor.view.editable) return undefined;
     const picked = this.picked.flatMap((id) => { const item = store.get(id); return item && item.kind !== 'layer' && (item.kind === 'object' ? item.parent === active : store.ownerOf(item) === active) ? [item] : []; });
     if (picked.length) return { object: active, items: picked };
     if (this.mode === 'lasso') return undefined;
-    const chosen = store.object(this.hooks.chosen() ?? ''), one = chosen?.parent === active ? chosen : active === ROOT ? undefined : store.object(active);
-    return one?.parent && editor.may(one.id) && !store.layerFor(one)?.locked ? { object: one.parent, items: [one] } : undefined;
+    const chosen = store.object(this.hooks.chosen() ?? ''), items = chosen?.parent !== active ? onLayer(editor) : editor.may(chosen.id) && !store.layerFor(chosen)?.locked ? [chosen] : [];
+    return items.length ? { object: active, items } : undefined;
   }
   /** The session and its state now. It starts over when something else changed the selection, such as another person. */
   private now(): { session: Session; state: State } | undefined {
@@ -100,8 +100,20 @@ export class Transformer {
   // ---------------------------------------------------------------- with keys and buttons
   /** Turn to an angle, in degrees clockwise. */
   turn(angle: number) { this.press((session, change) => ({ ...change, turn: wrapAngle(angle - session.angle) })); }
-  size(axis: TransformAxis, up: boolean) {
-    this.press((session, change) => ({ ...change, by: grown(session.items, session.box, change.by, axis, up, this.editor.tools.snap ? gap(session.object) : undefined) }));
+  /** Larger by steps, or smaller below 0: whole ones with snapping, or any part of one. */
+  size(axis: TransformAxis, steps: number) {
+    this.press((session, change) => ({ ...change, by: grown(session.items, session.box, change.by, axis, steps, this.editor.tools.snap ? gap(session.object) : undefined, session.angle + change.turn) }));
+  }
+  /** Right and down on the screen by steps: from line to line with snapping, or by any part of a tenth of that. */
+  shift(right: number, down: number) {
+    this.press((session, change) => {
+      const { editor } = this, { object } = session, { snap } = editor.tools, step = gap(object) * (snap ? 1 : .1), [x, y] = onScreen(editor, object, change.at, [right * step, down * step], snap);
+      const to = away(editor, object, change.at, [x, y]);
+      if (!snap) return { ...change, at: to };
+      // A pivot off the grid stays as far off it in the other direction.
+      const on = snapTo(editor, object, to), plane = object !== ROOT || editor.view.geometry !== 'sphere';
+      return { ...change, at: plane ? [Math.abs(x) > 1e-9 ? on[0] : to[0], Math.abs(y) > 1e-9 ? on[1] : to[1]] : on };
+    });
   }
   /** Back to how the selection was when it was taken. */
   reset() { this.finish(); this.press((session) => session.states[0].change); this.finish(); }
@@ -138,7 +150,7 @@ export class Transformer {
       if (shown) this.hooks.show(shown.id, from.at, to, false);
     } else {
       const box = scaled(session.box, from.by), start: Point = [grip[0] < 0 ? box.x0 : box.x1, grip[1] < 0 ? box.y0 : box.y1], [dx, dy] = turned(pulled, -wrapAngle(session.angle + from.turn));
-      const by = growth(before, box, grip, [start[0] + dx, start[1] + dy], snap ? gap(object) : undefined);
+      const by = growth(before, box, grip, [start[0] + dx, start[1] + dy], snap ? gap(object) : undefined, session.angle + from.turn);
       this.put(gesture, { ...from, by: [from.by[0] * by[0], from.by[1] * by[1]] }); this.done = `size × ${by[0] === by[1] ? short(by[0]) : pair(by)}`;
     }
   }
