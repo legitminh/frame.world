@@ -15,7 +15,7 @@
     "worker:deploy": "pnpm --dir worker deploy"
   },
   "dependencies": {
-    "@legitminh/keyflow": "github:legitminh/keyflow#1b7dc81dfc05c40fa088d77c9c9f79c5f96cdf0d",
+    "@legitminh/keyflow": "github:legitminh/keyflow#eda0c210efaba0782353453cbc3ce1cc9c567b10",
     "@supabase/supabase-js": "^2.120.0",
     "svelte": "^5.57.3",
     "visual.editor": "github:legitminh/visual.editor#f7545d53fbcce6023780d15c163a3b8a82b24ed2"

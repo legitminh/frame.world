@@ -143,8 +143,24 @@ test('snapping: objects and shapes go to the grid; shift pauses or switches it',
   await expect(magnet).toHaveAttribute('data-icon', 'magnet-filled');
   // Tapped: off until tapped again. A shortcut with shift is not a tap.
   await page.keyboard.press('Shift'); await expect(magnet).toHaveAttribute('data-icon', 'magnet'); await shot(page, 'snap-off'); await expect(snap).toHaveAttribute('aria-pressed', 'false'); await by(20, 25); expect(whole(await item())).toBe(false);
+  // Held while off: on until released.
+  await page.keyboard.down('Shift'); await expect(magnet).toHaveAttribute('data-icon', 'magnet-filled'); await page.waitForTimeout(350); await by(20, 25); await page.keyboard.up('Shift');
+  expect(whole(await item())).toBe(true); await expect(magnet).toHaveAttribute('data-icon', 'magnet');
+  // The magnet carries the shift key and is lit while it is down, which nothing else gets to act on. Moving still works.
+  await expect(snap).toContainText('⇧'); const tint = () => snap.locator('.content').evaluate((element) => getComputedStyle(element).backgroundColor);
+  await page.waitForTimeout(400); const still = await tint();
+  await page.evaluate(() => { (window as any).taken = []; addEventListener('keydown', (event) => { if (event.key === 'Shift') (window as any).taken.push(event.defaultPrevented); }); });
+  await page.keyboard.down('Shift'); await expect.poll(tint).not.toBe(still); await shot(page, 'shift-held');
+  const from = await pose(page); await page.keyboard.down('d'); await page.waitForTimeout(200); await page.keyboard.up('d'); expect((await pose(page)).x).toBeGreaterThan(from.x);
+  await page.keyboard.up('Shift'); await expect(magnet).toHaveAttribute('data-icon', 'magnet'); expect(await page.evaluate(() => (window as any).taken)).toEqual([true]);
   await page.keyboard.press('Shift'); await expect(snap).toHaveAttribute('aria-pressed', 'true'); await page.keyboard.press('Meta+Shift+z'); await expect(snap).toHaveAttribute('aria-pressed', 'true');
   await by(5, 40); expect(whole(await item())).toBe(true);
+  // Being on looks the same as being off apart from the magnet, so the key lights it in both.
+  await expect.poll(tint).toBe(still); await shot(page, 'snap-on'); await page.keyboard.down('Shift'); await expect.poll(tint).not.toBe(still); await page.waitForTimeout(350); await page.keyboard.up('Shift'); await expect.poll(tint).toBe(still);
+  // It also works over a tool's settings, and typing a capital is only typing.
+  await button(page, 'brush').click(); await button(page, 'brush').click(); await page.keyboard.press('Shift'); await expect.poll(() => page.evaluate(() => (window as any).frame.editor.tools.snap)).toBe(false); await page.keyboard.press('Shift'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  await button(page, 'chat').click(); await page.waitForTimeout(300); await page.keyboard.press('Shift'); await page.keyboard.type('Hi'); await expect(page.getByRole('textbox', { name: 'message' })).toHaveValue('Hi'); await page.keyboard.press('Escape'); await expect(snap).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('tap shift')).toHaveCount(0); await button(page, 'view').click(); await expect(button(page, /turn (left|right)/)).toHaveCount(0); await page.keyboard.press('Escape');
   // Shapes snap at both ends.
   await setting(page, /^shape/, /^circle$/); await drag(page, [-210, -110], [-70, 40]); await shot(page, 'snapped');
   const box = await page.evaluate(() => { const { store } = (window as any).frame.session, stroke = store.all().find((record: any) => record.kind === 'stroke'), box = store.strokeBox(stroke), half = stroke.size / 2; return [box.x + half, box.y + half, box.width - 2 * half, box.height - 2 * half]; });
@@ -193,7 +209,7 @@ test('parents: an object goes into another and out again without moving in the w
   await drag(page, [middle[0] - MIDDLE.x, middle[1] - MIDDLE.y], [220, 90]); await button(page, 'add object').click();
   const where = () => page.evaluate(() => { const { editor, session } = (window as any).frame, item = session.store.all().find((record: any) => record.name === 'object 2'), { root } = session.store, { chart, m } = editor.frameOf(item.id); return { parent: item.parent === root.id ? 'world' : session.store.object(item.parent).name, x: chart.x + m[4], y: chart.y + m[5], scale: m[0] }; });
   const before = await where(); expect(before.parent).toBe('world'); await expect(list.getByRole('listitem')).toHaveCount(2);
-  await expect(button(page, /^move out/)).toHaveCount(0); await expect(button(page, /turn/)).toHaveCount(0);
+  await expect(button(page, /^move out/)).toHaveCount(0); await expect(button(page, /turn (left|right)/)).toHaveCount(0);
   await button(page, 'move into').click(); await shot(page, 'object-parent'); await page.keyboard.press('Escape'); await expect(button(page, 'move into')).toBeVisible();
   // The parent can be chosen in the list or on the canvas.
   await button(page, 'move into').click(); await click(page, ...await spot(page, 'object 1'));

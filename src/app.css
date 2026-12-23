@@ -50,11 +50,12 @@ html.drawing :is(input, textarea, [contenteditable="true"]) { -webkit-user-selec
 .drawing-bar button { line-height: var(--min-box); }
 .drawing-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .4ch; border-bottom: 1px solid color-mix(in srgb, var(--tertiary) 50%, transparent); }
 .drawing-tools > * { flex: none; }
+/* `quiet`: a switch whose icon says that it is on, and which is only lit while its key is down. */
 /* A chosen tool keeps its colors: only its Keyflow highlight gets stronger (the pressed-down tint). */
-:is(.drawing-tools, .drawing-menu) button[aria-pressed="true"] .button.colored .content { background-color: var(--shortcut-tint-active); }
-:is(.drawing-tools, .drawing-menu) button[aria-pressed="true"] .button.colored .pending_route { background-color: var(--shortcut-pending-active); }
+:is(.drawing-tools, .drawing-menu) button[aria-pressed="true"]:not(.quiet *) .button.colored .content { background-color: var(--shortcut-tint-active); }
+:is(.drawing-tools, .drawing-menu) button[aria-pressed="true"]:not(.quiet *) .button.colored .pending_route { background-color: var(--shortcut-pending-active); }
 /* Without a shortcut (touch, or past the keypath limit) there is no tint to strengthen: add one. */
-:is(.drawing-tools, .drawing-menu) button[aria-pressed="true"] .button:not(.colored) .content { background-color: color-mix(in srgb, var(--primary) 18%, transparent); }
+:is(.drawing-tools, .drawing-menu) button[aria-pressed="true"]:not(.quiet *) .button:not(.colored) .content { background-color: color-mix(in srgb, var(--primary) 18%, transparent); }
 .drawing-bar .drawing-menu.drawing-menu { position: absolute; top: 0; left: 0; right: 0; z-index: 10; }
 .drawing-bar .drawing-menu .subkeyframe-panel { width: 100%; box-sizing: border-box; overflow: auto; background: var(--background); border-bottom: 1px solid var(--tertiary); }
 .tool-stream { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .6ch; }

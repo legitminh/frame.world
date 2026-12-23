@@ -134,20 +134,14 @@
   }
 
   // ---------------------------------------------------------------- snapping
-  /** Shift held turns snapping off for as long as it is held; tapped alone, it switches snapping. */
+  /** Shift held gives the opposite of the current mode until it is released; tapped alone, it switches the mode. */
   let shifted = $state(false), tapped: number | undefined;
-  const TAP = 300;
-  function hold(down: boolean) { shifted = down; const snap = kit.snap && !down; if (editor.tools.snap !== snap) editor.setTools({ snap }); }
+  const TAP = 300, snaps = $derived(kit.snap !== shifted);
+  function hold(down: boolean) { shifted = down; const snap = kit.snap !== down; if (editor.tools.snap !== snap) editor.setTools({ snap }); }
   function switchSnap() { kit.snap = !kit.snap; hold(shifted); notify(`snapping to the grid is ${kit.snap ? 'on' : 'off'}`); }
-  const typing = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
-  function shiftDown(event: KeyboardEvent) {
-    // Another key makes it a shortcut or a capital letter, not a tap.
-    if (event.key !== 'Shift' || event.metaKey || event.ctrlKey || event.altKey || typing(event.target)) { tapped = undefined; return; }
-    if (!event.repeat) { tapped = event.timeStamp; hold(true); }
-  }
-  function shiftUp(event: KeyboardEvent) {
-    if (event.key !== 'Shift') return;
-    const tap = tapped !== undefined && event.timeStamp - tapped < TAP; tapped = undefined;
+  function shiftDown() { tapped = performance.now(); hold(true); }
+  function shiftUp(cancelled: boolean) {
+    const tap = !cancelled && tapped !== undefined && performance.now() - tapped < TAP; tapped = undefined;
     hold(false);
     if (tap) switchSnap();
   }
@@ -216,7 +210,6 @@
   }
   function pointer(event: PointerEvent, phase: 'down' | 'move' | 'up' | 'cancel') {
     if (!stage) return;
-    if (event.shiftKey !== shifted) hold(event.shiftKey);
     if (phase === 'down') { tapped = undefined; event.preventDefault(); stage.setPointerCapture(event.pointerId); }
     input.options.penOnly = controls.penOnly && DRAWING_TOOLS.includes(editor.tools.tool);
     const rect = stage.getBoundingClientRect();
@@ -226,7 +219,8 @@
   function wheel(event: WheelEvent) {
     event.preventDefault();
     const rect = stage!.getBoundingClientRect(), x = event.clientX - rect.left, y = event.clientY - rect.top, unit = event.deltaMode === 1 ? 20 : event.deltaMode === 2 ? view.height : 1;
-    const dx = event.deltaX * unit, dy = event.deltaY * unit;
+    // With shift, browsers turn a wheel sideways; here shift only means snapping.
+    const sideways = event.shiftKey && !event.deltaY && !fromTouchpad(event), dx = sideways ? 0 : event.deltaX * unit, dy = (sideways ? event.deltaX : event.deltaY) * unit;
     // Browsers report a pinch as a wheel with Control held.
     if (event.ctrlKey || event.metaKey) steer(() => view.zoomBy(Math.exp(-dy / 100), x, y));
     else if (fromTouchpad(event)) steer(() => view.pan(-dx, -dy));
@@ -270,9 +264,11 @@
     {:else}<ToolIcon name={name === 'shape' ? kit.shape : name as 'line'} />{/if}</Control>
 {/snippet}
 {#snippet snapping()}
-  <Control priority={-13} onclick={switchSnap} aria-pressed={kit.snap && !shifted} aria-label="snap to grid" title="snap to grid · tap shift to switch, hold shift to pause"><Icon name={kit.snap && !shifted ? 'magnet-filled' : 'magnet'} /></Control>
+  <Control class="quiet" keys="shift" fire="hold" onclick={switchSnap} aria-pressed={snaps} aria-label="snap to grid" title="snap to grid · tap shift to switch it, hold shift for the opposite"><Icon name={snaps ? 'magnet-filled' : 'magnet'} /></Control>
 {/snippet}
 {#snippet history()}
+  <!-- Keyflow takes the key, so neither the browser nor anything else on the page acts on it. -->
+  <HoldLayer keys="shift" on_pressed_down={shiftDown} on_pressed_up={(event) => shiftUp(event.cancelled)} />
   <HoldLayer keys="mod">
     {#snippet children(held)}
       <section class="sheet" class:held aria-label="shortcuts" aria-hidden={!held}>
@@ -283,7 +279,8 @@
   </HoldLayer>
 {/snippet}
 
-<svelte:window onkeydowncapture={shiftDown} onkeyupcapture={shiftUp} onblur={() => { tapped = undefined; hold(false); }} />
+<!-- Another key while shift is down makes it something other than a tap. -->
+<svelte:window onkeydowncapture={(event) => { if (event.key !== 'Shift') tapped = undefined; }} />
 <Movement travel={(right, down, forward) => steer(() => view.travel(right, down, forward))} />
 <div class="world">
   <div class="drawing-bar">
@@ -294,8 +291,6 @@
         <Control priority={-38} onclick={() => fly(editor.poseFor(active))}>fit {active === ROOT ? 'world' : activeName}</Control>
         <Control priority={-37} onclick={() => steer(() => view.zoomBy(1.5))}>closer</Control>
         <Control priority={-36} onclick={() => steer(() => view.zoomBy(1 / 1.5))}>farther</Control>
-        <Control priority={-35} onclick={() => fly({ ...view.pose, angle: view.pose.angle - Math.PI / 12 })}>turn left</Control>
-        <Control priority={-34} onclick={() => fly({ ...view.pose, angle: view.pose.angle + Math.PI / 12 })}>turn right</Control>
         <Control priority={-33} onclick={() => { grid = !grid; }} aria-pressed={grid}>grid{grid ? ' ✓' : ''}</Control>
       {:else}
         <Control priority={-32} onclick={() => toggle('visit')} aria-pressed={pane === 'visit'} aria-label="visit another world">visit</Control>
@@ -339,7 +334,7 @@
         <div class="closed"><p>{session.error}</p><div class="row"><Control onclick={() => visit()}>go to my world</Control></div></div>
       {/if}
       {@render history()}
-      {#if keypath_visibility.visible && editable}<span class="hint muted">hold {format_shortcut('mod', $input_platform)} for shortcuts · {kit.snap ? 'tap shift to stop snapping, hold it to place freely' : 'tap shift to snap'}</span>{/if}
+      {#if keypath_visibility.visible && editable}<span class="hint muted">hold {format_shortcut('mod', $input_platform)} for shortcuts</span>{/if}
     </div>
     {#if pane && pane !== 'object'}
       <aside class="pane right" aria-label={pane}>

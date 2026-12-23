@@ -3,11 +3,13 @@
   import { Button, StaticButton, type Shortcut } from '@legitminh/keyflow';
 
   /** A Keyflow button with an accessible name, tooltip and toggle state kept off the shortcut label. */
-  let { children, onclick, disabled = false, keys, priority, glide = false, terminal = false, class: className = '', 'aria-label': ariaLabel, 'aria-pressed': ariaPressed, title }: {
+  let { children, onclick, disabled = false, keys, fire, priority, glide = false, terminal = false, class: className = '', 'aria-label': ariaLabel, 'aria-pressed': ariaPressed, title }: {
     children?: Snippet;
     onclick: () => void;
     disabled?: boolean;
     keys?: Shortcut;
+    /** `hold`: the key only shows as pressed here while a HoldLayer handles it; `onclick` is for the pointer. */
+    fire?: 'hold';
     /** Lower numbers get their shortcuts first, wherever they are on the page. */
     priority?: number;
     glide?: boolean;
@@ -45,7 +47,7 @@
 
 <span class={`control ${className}`} bind:this={host}>
   {#if keys}
-    <StaticButton {keys} {glide} {terminal} {disabled} on_close={onclick}>{@render children?.()}</StaticButton>
+    <StaticButton {keys} {fire} {glide} {terminal} {disabled} on_close={onclick}>{@render children?.()}</StaticButton>
   {:else}
     <Button {priority} {glide} {terminal} {disabled} on_close={onclick}>{@render children?.()}</Button>
   {/if}
