@@ -12,13 +12,13 @@ export const isPaint = (tool: WorldTool): tool is Paint => (PAINTS as readonly s
 export const hasSettings = (tool: WorldTool) => isPaint(tool) || tool === 'eraser';
 
 interface PaintSettings { size: number; opacity: number; slot: number }
-interface Kit { palette: string[]; recent: string[]; paints: Record<Paint, PaintSettings>; eraserSize: number; shape: ShapeKind; filled: boolean; pressure: boolean }
+interface Kit { palette: string[]; recent: string[]; paints: Record<Paint, PaintSettings>; eraserSize: number; shape: ShapeKind; filled: boolean; pressure: boolean; snap: boolean }
 
 const KEY = 'frame.world:kit', SLOTS = 8, RECENT = 9;
 const defaults = (): Kit => ({
   palette: [INK, '#c92a2a', '#e8590c', '#f08c00', '#2f9e44', '#1971c2', '#6741d9', '#ffffff'], recent: [],
   paints: { brush: { size: 6, opacity: 1, slot: 0 }, highlighter: { size: 24, opacity: .4, slot: 3 }, line: { size: 6, opacity: 1, slot: 0 }, shape: { size: 6, opacity: 1, slot: 0 }, fill: { size: 6, opacity: 1, slot: 5 } },
-  eraserSize: 24, shape: 'rectangle', filled: false, pressure: true
+  eraserSize: 24, shape: 'rectangle', filled: false, pressure: true, snap: true
 });
 const between = (value: unknown, min: number, max: number, fallback: number) => typeof value === 'number' && value >= min && value <= max ? value : fallback;
 const isColor = (value: unknown): value is string => value === INK || typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
@@ -36,7 +36,7 @@ function load(): Kit {
     }
     kit.eraserSize = between(saved.eraserSize, 1, 500, kit.eraserSize);
     kit.shape = SHAPE_KINDS.find((shape) => shape === saved.shape) ?? kit.shape;
-    kit.filled = saved.filled === true; kit.pressure = saved.pressure !== false;
+    kit.filled = saved.filled === true; kit.pressure = saved.pressure !== false; kit.snap = saved.snap !== false;
   } catch { /* defaults */ }
   return kit;
 }

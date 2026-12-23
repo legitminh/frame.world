@@ -1,7 +1,7 @@
 <script lang="ts">
   /** The world view: the toolbar, the canvas, movement and the panes. */
   import { onMount, tick as rendered, untrack } from 'svelte';
-  import { format_shortcut, HoldLayer, input_platform, keypath_visibility, state_theme, StaticButton, SubKeyframe, type SubKeyframeController } from '@legitminh/keyflow';
+  import { format_shortcut, HoldLayer, Icon, input_platform, keypath_visibility, state_theme, StaticButton, SubKeyframe, type SubKeyframeController } from '@legitminh/keyflow';
   import { betweenPoses, DRAWING_TOOLS, fromPointerEvents, INK, InputController, ROOT, WorldEditor, WorldRenderer, WorldView, type Pose, type WorldTool } from 'visual.editor';
   import Control from '../sketch/Control.svelte';
   import SlotIcon from '../sketch/SlotIcon.svelte';
@@ -21,12 +21,12 @@
   import { session } from '../world/session.svelte';
 
   type Pane = 'visit' | 'config' | 'layers' | 'object' | 'permission';
-  let { exit, settings, visit }: { exit: () => void; settings: () => void; visit: (code?: string) => void } = $props();
+  let { exit, visit }: { exit: () => void; visit: (code?: string) => void } = $props();
 
   const view = new WorldView(), editor = new WorldEditor(session.store, view);
   editor.may = (object) => session.may(object);
   editor.onops = (ops) => session.edit(ops);
-  editor.setTools({ tool: 'select' }); equip(editor, 'brush');
+  editor.setTools({ tool: 'select', snap: kit.snap }); equip(editor, 'brush');
   let canvas = $state<HTMLCanvasElement>(), stage = $state<HTMLDivElement>(), renderer = $state.raw<WorldRenderer>();
   /** Counts changes of tools, history and the open object. */
   let tick = $state(0), pane = $state<Pane>(), chatting = $state(false), viewing = $state(false), hover = $state<string>(), grid = $state(true), notice = $state(''), ink = $state('#333');
@@ -52,7 +52,7 @@
   }
   let flight = 0;
   /** The camera to go back to on closing each open object. */
-  let returns: Pose[] = [];
+  let returns: { from: string; pose: Pose }[] = [];
   function fly(to: Pose) {
     cancelAnimationFrame(flight);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) { view.pose = to; renderer?.request(); return; }
@@ -70,10 +70,32 @@
     notify('');
     if (id === editor.active) { fly(editor.poseFor(id)); return; }
     const inside = session.store.pathOf(id).some((item) => item.id === editor.active);
-    if (inside) returns.push(view.pose); else returns = [];
+    if (inside) returns.push({ from: editor.active, pose: view.pose }); else returns = [];
     editor.open(id); fly(editor.poseFor(id));
   }
-  function close() { if (!editor.close()) return; const back = returns.pop(); fly(back ?? editor.poseFor(editor.active)); }
+  function close() { if (!editor.close()) return; 
+    // Objects can change parents while one is open, so only go back to a camera that belonged here.
+    const back = returns.at(-1)?.from === editor.active ? returns.pop() : undefined; fly(back?.pose ?? editor.poseFor(editor.active));
+  }
+
+  // ---------------------------------------------------------------- selection
+  let chosen = $state<string>(), wantsParent = $state(false);
+  /** The selected object: always one directly in the open object. */
+  const selected = $derived(read(tick, session.version, chosen && session.store.object(chosen)?.parent === active ? chosen : undefined));
+  const adopting = $derived(wantsParent && !!selected);
+  const nameOf = (id: string) => session.store.object(id)?.name ?? '';
+  function select(id?: string) { chosen = id; wantsParent = false; }
+  /** Pick an object: it is selected, picked again it opens, and while a parent is being chosen it becomes the parent. */
+  function pick(id: string) {
+    if (adopting && selected) { if (id !== selected) moveInto(id); }
+    else if (id === selected) { select(); open(id); }
+    else { select(id); notify(''); }
+  }
+  function moveInto(parent: string) {
+    if (!selected) return;
+    const name = nameOf(selected);
+    if (editor.reparent(selected, parent)) { select(); notify(`${name} is now in ${nameOf(parent)}`); } else notify(`${name} cannot go in ${nameOf(parent)}`);
+  }
 
   // ---------------------------------------------------------------- tools
   /** Settings of the tool in hand, over the toolbar. */
@@ -94,18 +116,39 @@
   function drop() { const back = picking?.back; picking = undefined; editor.setTools({ tool: back ?? 'select' }); }
   function toggle(next: Pane) { pane = pane === next ? undefined : next; viewing = false; }
   /** Escape goes back one step at a time. */
-  const escape = $derived(viewing ? 'back to the world tools' : pane ? `close ${pane}` : drawing ? `put away the ${tools.tool}` : active !== ROOT ? `leave ${activeName}` : 'exit world');
+  const escape = $derived(viewing ? 'back to the world tools' : adopting ? 'keep the parent' : pane ? `close ${pane}` : drawing ? `put away the ${tools.tool}` : selected ? `deselect ${nameOf(selected)}` : active !== ROOT ? `leave ${activeName}` : 'exit world');
   function back() {
     if (viewing) viewing = false;
+    else if (adopting) wantsParent = false;
     else if (pane) pane = undefined;
     else if (drawing) drop();
+    else if (selected) select();
     else if (active !== ROOT) close();
     else exit();
   }
-  function addObject() { const id = editor.addObject(`object ${session.store.objectsOf(editor.active).length + 1}`); if (id) notify('added in the middle of the view. drag it to move it, click it to go inside.'); }
+  function addObject() { const id = editor.addObject(`object ${session.store.objectsOf(editor.active).length + 1}`); if (id) { select(id); notify('added in the middle of the view. drag it to move it.'); } }
+
+  // ---------------------------------------------------------------- snapping
+  /** Shift held turns snapping off for as long as it is held; tapped alone, it switches snapping. */
+  let shifted = $state(false), tapped: number | undefined;
+  const TAP = 300;
+  function hold(down: boolean) { shifted = down; const snap = kit.snap && !down; if (editor.tools.snap !== snap) editor.setTools({ snap }); }
+  function switchSnap() { kit.snap = !kit.snap; hold(shifted); notify(`snapping to the grid is ${kit.snap ? 'on' : 'off'}`); }
+  const typing = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+  function shiftDown(event: KeyboardEvent) {
+    // Another key makes it a shortcut or a capital letter, not a tap.
+    if (event.key !== 'Shift' || event.metaKey || event.ctrlKey || event.altKey || typing(event.target)) { tapped = undefined; return; }
+    if (!event.repeat) { tapped = event.timeStamp; hold(true); }
+  }
+  function shiftUp(event: KeyboardEvent) {
+    if (event.key !== 'Shift') return;
+    const tap = tapped !== undefined && event.timeStamp - tapped < TAP; tapped = undefined;
+    hold(false);
+    if (tap) switchSnap();
+  }
 
   // ---------------------------------------------------------------- pointer
-  let press: { x: number; y: number; object?: string; state: 'down' | 'pan' | 'move'; lastX: number; lastY: number } | undefined, shift = false, pinch: { scale: number; x: number; y: number } | undefined;
+  let press: { x: number; y: number; object?: string; state: 'down' | 'pan' | 'move'; lastX: number; lastY: number } | undefined, pinch: { scale: number; x: number; y: number } | undefined;
   function sample(x: number, y: number) { const color = renderer?.sample(x, y); if (color && picking) picking.color = color; }
   const input = new InputController({
     strokeBegin(point) {
@@ -120,9 +163,12 @@
     strokeMove(point) {
       const { tool } = editor.tools;
       if (tool === 'eyedropper') { sample(point.x, point.y); return; }
-      if (!press) { editor.move(point.x, point.y, point.pressure, shift); return; }
+      if (!press) { editor.move(point.x, point.y, point.pressure); return; }
       if (tool === 'fill') return;
-      if (press.state === 'down' && Math.hypot(point.x - press.x, point.y - press.y) > 5) press.state = press.object && editor.grab(press.object, press.x, press.y) ? 'move' : 'pan';
+      if (press.state === 'down' && Math.hypot(point.x - press.x, point.y - press.y) > 5) {
+        press.state = press.object && editor.grab(press.object, press.x, press.y) ? 'move' : 'pan';
+        if (press.state === 'move') select(press.object);
+      }
       if (press.state === 'move') editor.move(point.x, point.y, 1);
       else if (press.state === 'pan') { const dx = point.x - press.lastX, dy = point.y - press.lastY; steer(() => view.pan(dx, dy)); }
       press.lastX = point.x; press.lastY = point.y;
@@ -139,8 +185,10 @@
       if (tool === 'fill') { fill(was.x, was.y); return; }
       if (was.state === 'move') editor.end();
       else if (was.state === 'down') {
-        // A click: into the object, or out when it lands outside the open one.
-        if (was.object) { const { object } = was; pane = 'object'; void rendered().then(() => { measure(); open(object); }); } else if (editor.active !== ROOT && !editor.covers(editor.active, point.x, point.y)) close();
+        // A click: on an object, on nothing to deselect, or outside the open object to leave it.
+        if (was.object) pick(was.object);
+        else if (selected) select();
+        else if (editor.active !== ROOT && !editor.covers(editor.active, point.x, point.y)) close();
       }
     },
     strokeCancel() { press = undefined; if (picking) picking.color = undefined; editor.cancel(); },
@@ -163,8 +211,8 @@
   }
   function pointer(event: PointerEvent, phase: 'down' | 'move' | 'up' | 'cancel') {
     if (!stage) return;
-    shift = event.shiftKey;
-    if (phase === 'down') { event.preventDefault(); stage.setPointerCapture(event.pointerId); }
+    if (event.shiftKey !== shifted) hold(event.shiftKey);
+    if (phase === 'down') { tapped = undefined; event.preventDefault(); stage.setPointerCapture(event.pointerId); }
     input.options.penOnly = controls.penOnly && DRAWING_TOOLS.includes(editor.tools.tool);
     const rect = stage.getBoundingClientRect();
     for (const point of fromPointerEvents(event, rect, phase)) input.handle(point);
@@ -196,12 +244,14 @@
     return () => { clearInterval(tell); clearTimeout(noticeTimer); cancelAnimationFrame(flight); sizes.disconnect(); stage?.removeEventListener('wheel', wheel); off(); editor.cancel(); session.onreplaced = undefined; renderer?.destroy(); };
   });
   $effect(() => { void state_theme.theme_id; const target = renderer; void rendered().then(() => requestAnimationFrame(() => { const style = getComputedStyle(canvas ?? document.body); ink = style.color; target?.setOptions({ page: style.backgroundColor, ink: style.color }); })); });
-  $effect(() => { renderer?.setOptions({ hover, grid, outlines: pane === 'object' }); });
+  $effect(() => { renderer?.setOptions({ hover, selected, grid, outlines: pane === 'object' }); });
   $effect(() => { renderer?.setOptions({ peers: session.players.filter((player) => player.conn !== session.conn && session.places[player.conn]).map((player) => ({ id: player.conn, name: player.god ? `${player.name} (god)` : player.name, ...session.places[player.conn], color: `hsl(${hue(player.uid)} 65% 48%)` })) }); });
   // A camera placed for one geometry means little in another.
   let shaped = session.store.root.geometry;
   $effect(() => { const next = geometry; if (next === shaped) return; shaped = next; untrack(() => { cancelAnimationFrame(flight); returns = []; view.setGeometry(next ?? 'plane', session.store.root.radius); view.home(); renderer?.request(); }); });
   $effect(() => { const tool = held; void JSON.stringify(kit); untrack(() => equip(editor, tool)); saveKit(); });
+  // The kit can also be replaced as a whole, when a player's data is.
+  $effect(() => { void kit.snap; untrack(() => hold(shifted)); });
   $effect(() => { if (pane === 'permission' && !session.role.god) pane = undefined; });
   $effect(() => { if (!editable && tools.tool !== 'select') { void menu?.exit(); picking = undefined; editor.setTools({ tool: 'select' }); } });
   $effect(() => { if (session.pinged) notify(`${session.pinged.name} pinged you: ${session.pinged.text}`); });
@@ -214,6 +264,9 @@
     {:else if name === 'eyedropper'}<EyedropperIcon color={picking?.color} />
     {:else}<ToolIcon name={name === 'shape' ? kit.shape : name as 'line'} />{/if}</Control>
 {/snippet}
+{#snippet snapping()}
+  <Control priority={-13} onclick={switchSnap} aria-pressed={kit.snap && !shifted} aria-label="snap to grid" title="snap to grid · tap shift to switch, hold shift to pause"><ToolIcon name="snap" /></Control>
+{/snippet}
 {#snippet history()}
   <HoldLayer keys="mod">
     {#snippet children(held)}
@@ -225,6 +278,7 @@
   </HoldLayer>
 {/snippet}
 
+<svelte:window onkeydowncapture={shiftDown} onkeyupcapture={shiftUp} onblur={() => { tapped = undefined; hold(false); }} />
 <Movement travel={(right, down, forward) => steer(() => view.travel(right, down, forward))} />
 <div class="world">
   <div class="drawing-bar">
@@ -240,21 +294,21 @@
         <Control priority={-33} onclick={() => { grid = !grid; }} aria-pressed={grid}>grid{grid ? ' ✓' : ''}</Control>
       {:else}
         <Control priority={-32} onclick={() => toggle('visit')} aria-pressed={pane === 'visit'} aria-label="visit another world">visit</Control>
-        <Control priority={-31} onclick={() => toggle('config')} aria-pressed={pane === 'config'}>config</Control>
         <Control priority={-30} onclick={() => { viewing = true; }}>view</Control>
-        <Control priority={-29} onclick={() => toggle('layers')} aria-pressed={pane === 'layers'}>layers</Control>
+        <Control priority={-29} onclick={() => toggle('layers')} aria-pressed={pane === 'layers'} aria-label="layers" title="layers"><Icon name="layers" /></Control>
         <Control priority={-28} onclick={() => toggle('object')} aria-pressed={pane === 'object'}>object</Control>
         <Control priority={-27} onclick={() => { chatting = !chatting; }} aria-pressed={chatting}>chat</Control>
         {#if session.role.god && session.status === 'live'}<Control priority={-26} onclick={() => toggle('permission')} aria-pressed={pane === 'permission'}>permission{session.requests.length ? ` (${session.requests.length})` : ''}</Control>{/if}
         {#if editable}
           <span class="gap" aria-hidden="true"></span>
           {@render tool(-20, 'brush')}{@render tool(-19, 'highlighter')}{@render tool(-18, 'eraser')}{@render tool(-17, 'line')}{@render tool(-16, 'shape', `shape (${kit.shape})`)}{@render tool(-15, 'fill')}{@render tool(-14, 'eyedropper')}
+          {@render snapping()}
           <Control priority={-12} disabled={!canUndo} onclick={() => editor.undo()} aria-label="undo"><ToolIcon name="undo" /></Control>
           <Control priority={-11} disabled={!canRedo} onclick={() => editor.redo()} aria-label="redo"><ToolIcon name="redo" /></Control>
-        {/if}
+        {:else if session.role.objects?.length}{@render snapping()}{/if}
       {/if}
       <span class="spacer"></span>
-      <Control priority={-21} onclick={settings} aria-label="settings"><ToolIcon name="settings" /></Control>
+      <Control priority={-21} onclick={() => toggle('config')} aria-pressed={pane === 'config'} aria-label="config" title="config of this world"><Icon name="settings" /></Control>
     </div>
     <!-- Covers the toolbar, so the drawing does not move when it opens. Drawing goes on underneath. -->
     <SubKeyframe presentation="inline" label={`${tools.tool} settings`} showTrigger={false} enterTrigger={null} bind:this={menu} bind:open={menuOpen} class="drawing-menu" closeOnOutside={false}>
@@ -265,13 +319,14 @@
   <!-- Everything the pointer does here has a tool, a key or a button in the object pane. -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="stage">
-    {#if pane === 'object'}<aside class="pane left" aria-label="objects"><ObjectPane {editor} {tick} {open} add={addObject} /></aside>{/if}
+    {#if pane === 'object'}<aside class="pane left" aria-label="objects"><ObjectPane {editor} {tick} {selected} bind:adopting={() => adopting, (on) => { wantsParent = on; }} {pick} {moveInto} up={close} add={addObject} /></aside>{/if}
     <div class="view">
       <div class="surface" bind:this={stage} style:cursor onpointerdown={(event) => pointer(event, 'down')} onpointermove={(event) => pointer(event, 'move')} onpointerup={(event) => pointer(event, 'up')} onpointercancel={(event) => pointer(event, 'cancel')}
         onpointerleave={() => { hover = undefined; }} oncontextmenu={(event) => event.preventDefault()}><canvas bind:this={canvas} aria-label={`${geometry} world`}></canvas></div>
       <div class="status" aria-live="polite">
         {#if session.status === 'connecting'}<span>{session.error || 'connecting…'}</span>{:else if session.error}<span class="notice">{session.error}</span>{/if}
         {#if active !== ROOT}<span>inside {activeName}</span>{/if}
+        {#if adopting && selected}<span>choose the object to put {nameOf(selected)} in</span>{:else if selected}<span>{nameOf(selected)} selected. click it again to go inside</span>{/if}
         {#if notice}<span>{notice}</span>{/if}
       </div>
       <Chat bind:open={chatting} openChat={() => { chatting = true; }} />
@@ -279,11 +334,11 @@
         <div class="closed"><p>{session.error}</p><div class="row"><Control onclick={() => visit()}>go to my world</Control></div></div>
       {/if}
       {@render history()}
-      {#if keypath_visibility.visible && editable}<span class="hint muted">hold {format_shortcut('mod', $input_platform)} for shortcuts</span>{/if}
+      {#if keypath_visibility.visible && editable}<span class="hint muted">hold {format_shortcut('mod', $input_platform)} for shortcuts · tap shift to {kit.snap ? 'stop snapping' : 'snap'}, hold it to place freely</span>{/if}
     </div>
     {#if pane && pane !== 'object'}
       <aside class="pane right" aria-label={pane}>
-        {#if pane === 'visit'}<VisitPane {visit} />{:else if pane === 'config'}<ConfigPane {editor} {notify} />{:else if pane === 'layers'}<LayerPane {editor} {tick} />{:else}<PermissionPane {active} />{/if}
+        {#if pane === 'visit'}<VisitPane {visit} />{:else if pane === 'config'}<ConfigPane {editor} {notify} />{:else if pane === 'layers'}<LayerPane {editor} {tick} />{:else}<PermissionPane active={selected ?? active} />{/if}
       </aside>
     {/if}
   </div>

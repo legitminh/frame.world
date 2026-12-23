@@ -7,7 +7,6 @@
   import { profile, saveProfile } from '../profile.svelte';
   import { cleanName, NAME_LIMIT } from '../world/protocol';
 
-  let { back, renamed }: { back: () => void; renamed: () => void } = $props();
   const DEFAULT_BOX = 40;
   const scale = (factor: number) => min_box.set(Math.min(96, Math.max(20, Math.round(min_box.value * factor))));
   const themeIds: ThemeId[] = [...themes.map((_, index) => index), 'system'];
@@ -30,12 +29,10 @@
   });
 </script>
 
-<div class="toolbar"><Control keys="esc" onclick={back}>back</Control><h1>settings</h1></div>
-
 <h2>you</h2>
 <div class="row">
   <span class="pair"><span class="stream-label">public name</span>
-    <LineTextBox bind:value={profile.name} label="public name" placeholder={profile.uid || 'guest'} maxlength={NAME_LIMIT} onexit={() => { profile.name = profile.name.trim() && cleanName(profile.name); saveProfile(); renamed(); }} /></span>
+    <LineTextBox bind:value={profile.name} label="public name" placeholder={profile.uid || 'guest'} maxlength={NAME_LIMIT} onexit={() => { profile.name = profile.name.trim() && cleanName(profile.name); saveProfile(); }} /></span>
   <span class="muted">id {profile.uid}</span>
 </div>
 {#if accountsEnabled}<Account />{:else}<p class="muted">this site has no sign-in, so everyone is a guest. export your world to keep it.</p>{/if}
@@ -96,7 +93,6 @@
     {/snippet}
   </SubKeyframe>
 </div>
-<div class="row"><Control onclick={back}>back</Control></div>
 
 <style>
   .move { display: inline-block; min-width: 10ch; }

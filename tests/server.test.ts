@@ -48,8 +48,8 @@ test('a world: creation, permission, dice, requests and loading', { skip: !up &&
   guest.send({ t: 'ops', n: 2, ops: [{ del: layer }] });
   assert.equal(((await guest.next('ack')).fix[0] as { put: WorldRecord }).put.id, layer);
 
-  // An object granted to someone can be drawn in but not moved.
-  const object = { kind: 'object', id: 'o1', parent: ROOT, name: 'tree', x: 1, y: 2, scale: 1, rotation: 0, order: 2 }, inside = layerRecord('o1');
+  // An object granted to someone can be drawn in and moved, but not reordered or given another parent.
+  const object = { kind: 'object', id: 'o1', parent: ROOT, name: 'tree', x: 1, y: 2, scale: 1, order: 2 }, inside = layerRecord('o1');
   const seen = guest.next('ops');
   god.send({ t: 'ops', n: 1, ops: [{ put: object }, { put: inside }] });
   assert.equal((await seen).ops.length, 2);
@@ -59,9 +59,10 @@ test('a world: creation, permission, dice, requests and loading', { skip: !up &&
   const role = guest.next('role');
   god.send({ t: 'grant', uid: guestId, want: 'object', object: 'o1', allow: true });
   assert.deepEqual((await role).role.objects, ['o1']);
-  guest.send({ t: 'ops', n: 3, ops: [{ put: stroke('s2', inside.id) }, { put: { ...object, name: 'oak' } }, { put: { ...object, x: 50 } }, { put: stroke('s3', layer) }] });
+  guest.send({ t: 'ops', n: 3, ops: [{ put: stroke('s2', inside.id) }, { put: { ...object, name: 'oak' } }, { put: { ...object, name: 'oak', x: 50 } }, { put: stroke('s3', layer) }, { put: { ...object, name: 'oak', x: 50, order: 9 } }] });
   const { fix } = await guest.next('ack', (message) => message.n === 3);
-  assert.equal(fix.length, 2); assert.equal((fix[0] as { put: typeof object }).put.x, 1); assert.equal((fix[0] as { put: typeof object }).put.name, 'oak');
+  assert.equal(fix.length, 2); assert.deepEqual(fix[0], { del: 's3' });
+  { const { put } = fix[1] as { put: typeof object }; assert.equal(put.x, 50); assert.equal(put.name, 'oak'); assert.equal(put.order, 2); }
   guest.send({ t: 'ops', n: 4, ops: [{ put: { ...packRecord(records[0]), geometry: 'sphere' } }] });
   assert.equal((await guest.next('ack', (message) => message.n === 4)).fix.length, 1, 'geometry needs its own permission');
 

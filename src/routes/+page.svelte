@@ -2,16 +2,14 @@
   import { onMount } from 'svelte';
   import { Document, Keyflow } from '@legitminh/keyflow';
   import Home from '../lib/components/Home.svelte';
-  import Overlay from '../lib/components/Overlay.svelte';
-  import Settings from '../lib/components/Settings.svelte';
   import WorldScreen from '../lib/components/WorldScreen.svelte';
   import { initAccount, takeRejoin } from '../lib/account.svelte';
   import { KEYFLOW_OPTIONS } from '../lib/preferences';
   import { identify } from '../lib/profile.svelte';
   import { session } from '../lib/world/session.svelte';
 
-  /** `#home`, `#world` (your own) or `#world/CODE`. Settings open over either. */
-  let hash = $state(location.hash), settings = $state(false);
+  /** `#home`, `#world` (your own) or `#world/CODE`. */
+  let hash = $state(location.hash);
   const inWorld = $derived(/^#world(\/|$)/.test(hash));
   function go(next: string) { if (location.hash !== next) location.hash = next; hash = next; }
   function visit(code?: string) { go(code ? `#world/${code}` : '#world'); }
@@ -36,7 +34,7 @@
     void initAccount(() => void identify().then((uid) => { if (known && uid !== known) follow(true); else if (session.inWorld) session.rename(); known = uid; }))
       .then(() => identify()).then((uid) => { known = uid; ready = true; follow(); });
     // Only a world that exists nowhere else is worth a warning.
-    const unload = (event: BeforeUnloadEvent) => { if (session.status === 'offline' && session.version > 2) event.preventDefault(); };
+    const unload = (event: BeforeUnloadEvent) => { if (session.unsaved) event.preventDefault(); };
     addEventListener('beforeunload', unload);
     return () => { removeEventListener('hashchange', changed); removeEventListener('beforeunload', unload); };
   });
@@ -45,9 +43,8 @@
 <Keyflow options={KEYFLOW_OPTIONS}>
   <Document scrollKeys={inWorld ? false : { down: '1', up: '2' }}>
     <main aria-label="frame.world">
-      {#if inWorld}<WorldScreen exit={() => go('#home')} settings={() => { settings = true; }} {visit} />
-      {:else}<Home world={() => visit()} settings={() => { settings = true; }} />{/if}
+      {#if inWorld}<WorldScreen exit={() => go('#home')} {visit} />
+      {:else}<Home enter={() => visit()} />{/if}
     </main>
   </Document>
-  <Overlay bind:open={settings} label="settings" wide><Settings back={() => { settings = false; }} renamed={() => session.rename()} /></Overlay>
 </Keyflow>

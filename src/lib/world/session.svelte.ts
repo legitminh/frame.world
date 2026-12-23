@@ -74,11 +74,14 @@ class WorldSession {
     this.own = !code || code === own; this.code = this.own ? own : code!; this.error = '';
     if (!isWorldCode(this.code)) { this.fail('that is not a world code.'); return; }
     // If the account has a world already, the server sends that and this is dropped.
-    this.store.load((this.own && account.id && this.carried()) || emptyWorld(`${displayName()}'s world`.slice(0, 60))); this.onreplaced?.();
+    this.store.load((this.own && ((account.id && this.carried()) || (this.kept?.code === this.code && this.kept.records))) || emptyWorld(`${displayName()}'s world`.slice(0, 60))); this.onreplaced?.();
     this.localOnly = true; this.localEdits = false;
     this.status = 'connecting';
     void this.connect();
   }
+  private kept?: { code: string; records: WorldRecord[]; only: boolean };
+  /** Whether closing the page would lose a world that exists nowhere else. */
+  get unsaved() { return this.status === 'offline' ? this.store.version > 2 : this.status === 'idle' && !!this.kept?.only; }
   /** Call before signing in: keeps what a guest made for an account without a world. */
   carry() {
     try { if (this.own && !account.id && this.store.size > 2) sessionStorage.setItem(CARRY, this.exportText()); else sessionStorage.removeItem(CARRY); } catch { /* too large to keep */ }
@@ -87,6 +90,8 @@ class WorldSession {
     try { const text = sessionStorage.getItem(CARRY); sessionStorage.removeItem(CARRY); return text ? parseWorld(text).records : undefined; } catch { return undefined; }
   }
   leave() {
+    // Without a server nobody else has this world, so it is here when its owner comes back from the home screen.
+    if (this.own && this.code && this.status !== 'idle') this.kept = { code: this.code, records: this.store.all(), only: this.status === 'offline' && this.store.version > 2 };
     this.visit++; clearTimeout(this.timer);
     this.socket?.close(); this.socket = undefined;
     this.status = 'idle'; this.role = { god: false }; this.players = []; this.chat = []; this.members = []; this.requests = []; this.places = {}; this.isPublic = false; this.pinged = undefined;

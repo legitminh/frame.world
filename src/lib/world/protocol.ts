@@ -58,7 +58,7 @@ export function mayEdit(store: WorldStore, role: Role, object: string) {
   if (role.god || role.edit) return true;
   return !!role.objects?.length && store.pathOf(object).some((item) => item.id !== ROOT && role.objects!.includes(item.id));
 }
-const insideOnly = (a: ObjectRecord, b: ObjectRecord) => a.parent === b.parent && a.x === b.x && a.y === b.y && a.scale === b.scale && a.rotation === b.rotation && a.order === b.order;
+const staysIn = (a: ObjectRecord, b: ObjectRecord) => a.parent === b.parent && a.order === b.order;
 /** Whether a role may put this record where it says, over what is there now. */
 function mayPut(store: WorldStore, role: Role, record: WorldRecord, old: WorldRecord | undefined): boolean {
   if (record.kind === 'object') {
@@ -67,8 +67,8 @@ function mayPut(store: WorldStore, role: Role, record: WorldRecord, old: WorldRe
       const shape = !before || before.geometry !== record.geometry || before.radius !== record.radius, rest = !before || before.name !== record.name || before.stats !== record.stats || before.background !== record.background;
       return (!shape || role.god || !!role.geometry) && (!rest || mayEdit(store, role, ROOT));
     }
-    // An object's name and stats are its own; where it is belongs to its parent.
-    if (before && insideOnly(before, record)) return mayEdit(store, role, record.id);
+    // Whoever may edit an object may also move it within its parent. Its order there, and leaving for another parent, belong to the parents.
+    if (before && staysIn(before, record)) return mayEdit(store, role, record.id);
     return mayEdit(store, role, record.parent!) && (!before || mayEdit(store, role, before.parent!));
   }
   const owner = (item: WorldRecord) => store.ownerOf(item), next = owner(record), last = old && owner(old);

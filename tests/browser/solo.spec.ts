@@ -6,7 +6,7 @@ const button = (page: Page, name: string | RegExp) => page.getByRole('button', {
 test('without a world server or sign-in, everything but visiting and accounts works', async ({ page }) => {
   const errors: string[] = [], outside: string[] = []; page.on('pageerror', (error) => errors.push(error.message)); page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
   page.on('request', (request) => { if (!/^(http:\/\/localhost:5175|data:|blob:)/.test(request.url())) outside.push(request.url()); }); page.on('websocket', (socket) => outside.push(socket.url()));
-  await page.goto('http://localhost:5175/'); await button(page, 'world').click();
+  await page.goto('http://localhost:5175/'); await button(page, 'enter world').click();
   await button(page, 'object').click(); await button(page, 'add object').click(); await expect(button(page, 'object 1')).toBeVisible();
   await button(page, 'brush').click(); await page.mouse.move(700, 500); await page.mouse.down(); await page.mouse.move(900, 600, { steps: 5 }); await page.mouse.up(); await expect(button(page, 'undo')).toBeEnabled();
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
@@ -20,7 +20,10 @@ test('without a world server or sign-in, everything but visiting and accounts wo
   await button(page, 'start empty').click(); await button(page, 'replace').click(); await button(page, 'object').click(); await expect(button(page, 'object 1')).toHaveCount(0);
   await button(page, 'config').click(); await page.locator('input[type=file]').setInputFiles({ name: 'mine.world', mimeType: 'text/plain', buffer: text }); await button(page, 'replace').click();
   await button(page, 'object').click(); await expect(button(page, 'object 1')).toBeVisible();
-  await button(page, 'settings').click(); await expect(button(page, /sign in/)).toHaveCount(0); await expect(page.getByText('this site has no sign-in')).toBeVisible();
+  // Out to the home screen, where the settings are, and back to the same world.
+  for (let i = 0; i < 6 && !await button(page, 'enter world').count(); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(100); }
+  await expect(button(page, /sign in/)).toHaveCount(0); await expect(page.getByText('this site has no sign-in')).toBeVisible();
+  await button(page, 'enter world').click(); await button(page, 'object').click(); await expect(button(page, 'object 1')).toBeVisible();
   expect(outside).toEqual([]); expect(errors).toEqual([]);
 });
 

@@ -17,6 +17,8 @@ async function person(browser: Browser, path = '/#world') {
 }
 /** A fixed place on the screen: the toolbar's height changes, but drawings stay where they are. */
 const MIDDLE = { x: 760, y: 460 };
+/** Where an object's center is on the screen, from the middle. */
+const spot = (page: Page, name: string) => page.evaluate(([name, x, y]) => { const { editor, view, session } = (window as any).frame, { chart, m } = editor.frameOf(session.store.all().find((record: any) => record.kind === 'object' && record.name === name).id), at = view.project(chart, m[4], m[5]), box = document.querySelector('.surface')!.getBoundingClientRect(); return [box.x + at.x - (x as number), box.y + at.y - (y as number)] as [number, number]; }, [name, MIDDLE.x, MIDDLE.y] as const);
 /** A drag on the canvas. */
 async function drag(page: Page, from: [number, number], to: [number, number], options: { button?: 'left' | 'right' } = {}) {
   const { x, y } = MIDDLE;
@@ -46,11 +48,10 @@ test('moving: held keys speed up, combine, and can be remapped', async ({ browse
   await drag(page, [0, 0], [120, 40], { button: 'right' }); expect((await pose(page)).x).not.toBe(slant.x);
   await button(page, 'view').click(); await button(page, 'return to origin').click(); await settled(page);
   expect(Math.abs((await pose(page)).x)).toBeLessThan(0.01);
-  await page.keyboard.press('Escape');
-  await button(page, 'settings').click(); await button(page, 'movement').click();
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await button(page, 'movement').click();
   await button(page, /change the key for right/).click(); await page.keyboard.press('l');
   await expect(button(page, /change the key for right, now l/)).toBeVisible();
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape'); await button(page, 'enter world').click(); await live(page);
   const before = await pose(page); await page.keyboard.down('l'); await page.waitForTimeout(250); await page.keyboard.up('l');
   expect((await pose(page)).x).toBeGreaterThan(before.x);
   expect(errors).toEqual([]);
@@ -105,19 +106,67 @@ test('objects: add, move, open, draw inside and leave', async ({ browser }) => {
   await drag(page, [middle[0] - MIDDLE.x, middle[1] - MIDDLE.y], [130, 70]);
   const place = () => page.evaluate(() => { const item = (window as any).frame.session.store.all().find((record: any) => record.kind === 'object' && record.parent); return { x: item.x, y: item.y }; });
   const moved = await place(); expect(moved.x).toBeGreaterThan(1);
-  await click(page, 130, 70); await settled(page); await expect(page.getByText('inside object 1')).toBeVisible();
+  // One click selects, on the canvas and in the list; another goes inside.
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await expect(page.getByText('object 1 selected')).toHaveCount(0);
+  await settled(page); await click(page, ...await spot(page, 'object 1')); await expect(page.getByText('object 1 selected')).toBeVisible(); await expect(page.getByText('inside object 1')).toHaveCount(0);
+  await button(page, 'object').click(); await expect(button(page, 'object 1')).toHaveAttribute('aria-pressed', 'true'); await shot(page, 'object-selected');
+  await settled(page); await click(page, ...await spot(page, 'object 1')); await settled(page); await expect(page.getByText('inside object 1')).toBeVisible();
   await button(page, 'brush').click(); await drag(page, [-60, -60], [60, 60]);
   await shot(page, 'object');
   expect(await page.evaluate(() => { const { session, editor } = (window as any).frame, stroke = session.store.all().find((record: any) => record.kind === 'stroke'); return session.store.layer(stroke.parent).parent === editor.active; })).toBe(true);
   await button(page, 'add object').click(); expect(await count(page, 'object')).toBe(3);
+  // The list has only what is directly in the open object.
+  await expect(page.getByRole('list', { name: 'objects' }).getByRole('listitem')).toHaveCount(1);
   // Inside an object, the origin is its own center, which is what its place in the world refers to.
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await drag(page, [0, 0], [90, 40], { button: 'right' });
   await button(page, 'view').click(); await button(page, 'return to origin').click(); await settled(page); await shot(page, 'object-center');
   const at = await pose(page); expect(at.x).toBeCloseTo(moved.x, 3); expect(at.y).toBeCloseTo(moved.y, 3); await expect(page.getByText('inside object 1')).toBeVisible();
-  await page.keyboard.press('Escape'); await button(page, 'object').click(); await button(page, 'brush').click();
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await settled(page);
+  for (let i = 0; i < 4 && await page.getByText('inside object 1').count(); i++) await page.keyboard.press('Escape');
+  await settled(page);
   await expect(page.getByText('inside object 1')).toHaveCount(0);
   await shot(page, 'object-outside'); expect(await place()).toEqual(moved);
+  expect(errors).toEqual([]);
+});
+
+test('snapping: objects and shapes go to the grid; shift pauses or switches it', async ({ browser }) => {
+  const { page, errors } = await person(browser), snap = button(page, 'snap to grid');
+  await expect(snap).toHaveAttribute('aria-pressed', 'true');
+  await button(page, 'object').click(); await button(page, 'add object').click(); await button(page, 'object').click(); await settled(page);
+  const item = () => page.evaluate(() => { const { x, y } = (window as any).frame.session.store.all().find((record: any) => record.kind === 'object' && record.parent); return [x, y]; });
+  const by = async (dx: number, dy: number) => { const [x, y] = await spot(page, 'object 1'); await drag(page, [x, y], [x + dx, y + dy]); }, whole = (at: number[]) => at.every(Number.isInteger);
+  const start = await item(); expect(whole(start)).toBe(true);
+  await by(90, 50); expect(await item()).toEqual([start[0] + 1, start[1] + 1]);
+  // Held: free, and back on afterwards.
+  await page.keyboard.down('Shift'); await expect(snap).toHaveAttribute('aria-pressed', 'false'); await page.waitForTimeout(350); await by(30, 20); await page.keyboard.up('Shift');
+  expect(whole(await item())).toBe(false); await expect(snap).toHaveAttribute('aria-pressed', 'true');
+  // Tapped: off until tapped again. A shortcut with shift is not a tap.
+  await page.keyboard.press('Shift'); await expect(snap).toHaveAttribute('aria-pressed', 'false'); await by(20, 25); expect(whole(await item())).toBe(false);
+  await page.keyboard.press('Shift'); await expect(snap).toHaveAttribute('aria-pressed', 'true'); await page.keyboard.press('Meta+Shift+z'); await expect(snap).toHaveAttribute('aria-pressed', 'true');
+  await by(5, 40); expect(whole(await item())).toBe(true);
+  // Shapes snap at both ends.
+  await setting(page, /^shape/, /^circle$/); await drag(page, [-210, -110], [-70, 40]); await shot(page, 'snapped');
+  const box = await page.evaluate(() => { const { store } = (window as any).frame.session, stroke = store.all().find((record: any) => record.kind === 'stroke'), box = store.strokeBox(stroke), half = stroke.size / 2; return [box.x + half, box.y + half, box.width - 2 * half, box.height - 2 * half]; });
+  for (const value of box) expect(Math.abs(value - Math.round(value))).toBeLessThan(0.02);
+  await snap.click(); await expect(snap).toHaveAttribute('aria-pressed', 'false'); await page.reload(); await live(page); await expect(snap).toHaveAttribute('aria-pressed', 'false');
+  expect(errors).toEqual([]);
+});
+
+test('parents: an object goes into another and out again without moving in the world', async ({ browser }) => {
+  const { page, errors } = await person(browser), list = page.getByRole('list', { name: 'objects' });
+  await button(page, 'object').click(); await button(page, 'add object').click();
+  const middle = await page.evaluate(() => { const box = document.querySelector('.surface')!.getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]; });
+  await drag(page, [middle[0] - MIDDLE.x, middle[1] - MIDDLE.y], [220, 90]); await button(page, 'add object').click();
+  const where = () => page.evaluate(() => { const { editor, session } = (window as any).frame, item = session.store.all().find((record: any) => record.name === 'object 2'), { root } = session.store, { chart, m } = editor.frameOf(item.id); return { parent: item.parent === root.id ? 'world' : session.store.object(item.parent).name, x: chart.x + m[4], y: chart.y + m[5], scale: m[0] }; });
+  const before = await where(); expect(before.parent).toBe('world'); await expect(list.getByRole('listitem')).toHaveCount(2);
+  await expect(button(page, /^move out/)).toHaveCount(0); await expect(button(page, /turn/)).toHaveCount(0);
+  await button(page, 'move into').click(); await shot(page, 'object-parent'); await page.keyboard.press('Escape'); await expect(button(page, 'move into')).toBeVisible();
+  // The parent can be chosen in the list or on the canvas.
+  await button(page, 'move into').click(); await click(page, ...await spot(page, 'object 1'));
+  const inside = await where(); expect(inside.parent).toBe('object 1'); for (const key of ['x', 'y', 'scale'] as const) expect(inside[key]).toBeCloseTo(before[key], 6);
+  await expect(list.getByRole('listitem')).toHaveCount(1);
+  await button(page, 'object 1').click(); await button(page, 'object 1').click(); await settled(page); await expect(list.getByRole('listitem')).toHaveCount(1); await shot(page, 'object-inside');
+  await button(page, 'object 2').click(); await button(page, /^move out to/).click(); const out = await where(); expect(out.parent).toBe('world'); for (const key of ['x', 'y', 'scale'] as const) expect(out[key]).toBeCloseTo(before[key], 6);
+  await button(page, /^up to/).click(); await settled(page); await expect(list.getByRole('listitem')).toHaveCount(2);
   expect(errors).toEqual([]);
 });
 
@@ -133,6 +182,10 @@ test('together: visiting, permission, chat, pings and dice', async ({ browser })
   await button(god.page, 'allow').first().click(); await expect(button(god.page, 'allow')).toHaveCount(1); await button(god.page, 'allow').first().click();
   await expect(button(guest.page, 'brush')).toBeVisible(); await button(guest.page, 'brush').click(); await drag(guest.page, [-100, -100], [80, 40]);
   await expect.poll(() => count(god.page, 'stroke')).toBe(1);
+  // They may drag an object they may edit, and god sees it move.
+  await guest.page.keyboard.press('Escape'); await guest.page.keyboard.press('Escape'); await settled(guest.page); await shot(guest.page, 'guest-drag');
+  const x = () => god.page.evaluate(() => (window as any).frame.session.store.all().find((record: any) => record.kind === 'object' && record.parent).x), from = await x();
+  const at = await spot(guest.page, 'object 1'); await drag(guest.page, at, [at[0] + 100, at[1]]); await expect.poll(x).toBeGreaterThan(from);
   await button(god.page, /^edit world/).click(); await expect(button(guest.page, 'brush')).toHaveCount(0);
   const name = await god.page.evaluate(() => (window as any).frame.session.players.find((player: any) => player.god).name);
   await button(guest.page, 'chat').click(); await guest.page.keyboard.type(`hello @${name}`); await guest.page.keyboard.press('Enter');
@@ -149,9 +202,9 @@ test('together: visiting, permission, chat, pings and dice', async ({ browser })
 test('geometries: sphere can be drawn on, space can be walked', async ({ browser }) => {
   const { page, errors } = await person(browser);
   // Something standing in the world: an object with a drawing in it.
-  await button(page, 'object').click(); await button(page, 'add object').click(); await button(page, 'object 1').click(); await settled(page);
+  await button(page, 'object').click(); await button(page, 'add object').click(); await button(page, 'go inside').click(); await settled(page);
   await setting(page, /^shape/, /^filled/, /^palette slot 5/); await drag(page, [-60, -60], [160, 160]);
-  for (let i = 0; i < 3; i++) await page.keyboard.press('Escape');
+  for (let i = 0; i < 4 && await page.getByText('inside object 1').count(); i++) await page.keyboard.press('Escape');
   await settled(page); await button(page, 'config').click(); await button(page, '2d sphere').click(); await button(page, 'config').click();
   await button(page, 'brush').click(); await drag(page, [-150, -80], [100, 60]); expect(await count(page, 'stroke')).toBe(2);
   await page.keyboard.press('Escape'); await page.keyboard.down('d'); await page.waitForTimeout(300); await page.keyboard.up('d');
@@ -165,8 +218,12 @@ test('geometries: sphere can be drawn on, space can be walked', async ({ browser
 
 test('settings: stylus only, theme and size last', async ({ browser }) => {
   const { page, errors } = await person(browser);
-  await button(page, 'settings').click(); await shot(page, 'settings'); await button(page, 'world editor').click(); await button(page, 'on').click(); await page.keyboard.press('Escape');
-  await button(page, 'light').click(); await button(page, '× 1.25').click(); await page.keyboard.press('Escape');
+  // In a world the gear is the world's config; exiting leads to one screen with the introduction and every setting.
+  await expect(button(page, 'layers').locator('svg[data-icon=layers]')).toBeVisible();
+  await expect(button(page, 'settings')).toHaveCount(0); await button(page, 'config').click(); await expect(page.getByRole('complementary', { name: 'config' })).toBeVisible(); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading', { name: 'frame.world' })).toBeVisible(); await expect(page.getByRole('toolbar').getByRole('button')).toHaveText(/enter world$/); await shot(page, 'home');
+  await button(page, 'world editor').click(); await button(page, 'on').click(); await page.keyboard.press('Escape');
+  await button(page, 'light').click(); await button(page, '× 1.25').click(); await button(page, 'enter world').click(); await live(page);
   await button(page, 'brush').click(); await drag(page, [0, 0], [90, 50]); expect(await count(page, 'stroke')).toBe(0); expect((await pose(page)).x).not.toBe(0);
   await page.reload(); await live(page); await expect(page.locator('html')).toHaveCSS('color-scheme', 'light'); await shot(page, 'light');
   await page.setViewportSize({ width: 375, height: 760 }); await shot(page, 'phone');

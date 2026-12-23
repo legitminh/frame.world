@@ -4,44 +4,60 @@
   import Control from '../sketch/Control.svelte';
   import { session } from '../world/session.svelte';
 
-  /** Add an object, the tree of objects, and what is known about the open one. */
-  let { editor, tick, open, add }: { editor: WorldEditor; tick: number; open: (id: string) => void; add: () => void } = $props();
+  /** What is directly in the open object, one level at a time as on the canvas, and what is known about the selected one or the open one. */
+  let { editor, tick, selected, adopting = $bindable(), pick, moveInto, up, add }: {
+    editor: WorldEditor; tick: number; selected?: string; adopting: boolean; pick: (id: string) => void; moveInto: (parent: string) => void; up: () => void; add: () => void
+  } = $props();
   const read = <T,>(..._: [...unknown[], T]): T => _[_.length - 1] as T;
-  const active = $derived(read(tick, session.version, session.store.object(editor.active)!));
+  const active = $derived(read(tick, session.version, session.store.object(editor.active)!)), outer = $derived(read(session.version, active.parent === null ? undefined : session.store.object(active.parent)));
   const inside = $derived(read(tick, session.version, session.store.objectsOf(editor.active)));
-  /** What is in it can be changed; where it is belongs to the object around it. */
-  const editable = $derived(read(tick, session.version, session.role, session.may(active.id))), placeable = $derived(active.parent !== null && read(session.version, session.role, session.may(active.parent)));
+  const shown = $derived(read(session.version, selected ? session.store.object(selected)! : active));
+  /** Editing an object includes moving and resizing it. Its order, its parent and deleting it belong to the object around it. */
+  const may = (id: string) => read(session.version, session.role, session.may(id));
+  const fills = $derived(may(active.id)), editable = $derived(may(shown.id));
   let name = $state(''), stats = $state('');
-  $effect(() => { name = active.name; stats = active.stats ?? ''; });
-  const place = (patch: Partial<ObjectRecord>) => editor.patchObject(active.id, patch);
+  $effect(() => { name = shown.name; stats = shown.stats ?? ''; });
+  const patch = (change: Partial<ObjectRecord>) => editor.patchObject(shown.id, change);
 </script>
 
-{#snippet branch(object: ObjectRecord, depth: number)}
-  <li>
-    <div style:padding-left={`${depth * 1.5}ch`}><Control onclick={() => open(object.id)} aria-pressed={active.id === object.id}>{object.name}{active.id === object.id ? ' ✓' : ''}</Control></div>
-    {#if session.store.objectsOf(object.id).length}<ul>{#each read(session.version, session.store.objectsOf(object.id)) as child (child.id)}{@render branch(child, Math.min(depth + 1, 8))}{/each}</ul>{/if}
-  </li>
-{/snippet}
-
+<h3>in {active.name}</h3>
 <div class="row">
-  {#if editable}<Control onclick={add}>add object</Control>{:else if session.status === 'live'}<Control onclick={() => active.id === ROOT ? session.ask('edit') : session.ask('object', active.id)}>ask god to edit {active.id === ROOT ? 'this world' : active.name}</Control>{/if}
+  {#if outer}<Control onclick={up}>up to {outer.name}</Control>{/if}
+  {#if fills}<Control onclick={add}>add object</Control>{/if}
 </div>
-<ul aria-label="objects">{#key session.version}{@render branch(session.store.root, 0)}{/key}</ul>
+{#if adopting}<p class="muted">choose the object to put {shown.name} in</p>{/if}
+{#if inside.length}
+  <ul aria-label="objects">
+    {#each inside as object (object.id)}
+      <li><Control disabled={adopting && object.id === selected} onclick={() => pick(object.id)} aria-label={object.name} aria-pressed={object.id === selected}>{object.name}{object.id === selected ? ' ✓' : ''}</Control></li>
+    {/each}
+  </ul>
+{:else}<p class="muted">no objects here</p>{/if}
 
-<h3>{active.name}</h3>
-{#if editable}
-  <div class="row"><span>name</span><LineTextBox bind:value={name} label="object name" maxlength={60} onexit={() => { if (name.trim() && name !== active.name) place({ name: name.trim() }); else name = active.name; }} /></div>
-  <TextBox bind:value={stats} label="stats" placeholder={'stats, one per line, such as hp: 10'} rows={5} maxlength={4000} onexit={() => { if (stats !== (active.stats ?? '')) place({ stats }); }} />
-{:else if active.stats}<pre>{active.stats}</pre>{/if}
-<p class="muted">{inside.length ? `contains ${inside.map((object) => object.name).join(', ')}` : 'contains no objects'}</p>
-{#if placeable}
+<h3>{shown.name}</h3>
+{#if selected}
   <div class="row">
-    <Button repeat on_close={() => place({ scale: active.scale / 1.05 })}><Icon name="minus" label="smaller" /></Button><Button repeat on_close={() => place({ scale: active.scale * 1.05 })}><Icon name="plus" label="larger" /></Button>
-    <Button repeat on_close={() => place({ rotation: active.rotation - Math.PI / 36 })}>turn left</Button><Button repeat on_close={() => place({ rotation: active.rotation + Math.PI / 36 })}>turn right</Button>
-    <Control onclick={() => place({ scale: 1, rotation: 0 })}>reset</Control>
+    <Control onclick={() => pick(shown.id)} disabled={adopting}>go inside</Control>
+    {#if fills && outer && may(outer.id)}<Control onclick={() => moveInto(outer.id)}>move out to {outer.name}</Control>{/if}
+    {#if fills && inside.length > 1}<Control onclick={() => { adopting = !adopting; }} aria-pressed={adopting}>{adopting ? 'cancel move' : 'move into'}</Control>{/if}
   </div>
-  <div class="row"><Control onclick={() => editor.shift(active.id, true)}>bring forward</Control><Control onclick={() => editor.shift(active.id, false)}>send back</Control>
-    <Control onclick={() => { const { id, parent } = active; open(parent!); editor.remove(id); }}>delete</Control></div>
+{/if}
+{#if editable}
+  <div class="row"><span>name</span><LineTextBox bind:value={name} label="object name" maxlength={60} onexit={() => { if (name.trim() && name !== shown.name) patch({ name: name.trim() }); else name = shown.name; }} /></div>
+  <TextBox bind:value={stats} label="stats" placeholder={'stats, one per line, such as hp: 10'} rows={5} maxlength={4000} onexit={() => { if (stats !== (shown.stats ?? '')) patch({ stats }); }} />
+{:else}
+  {#if shown.stats}<pre>{shown.stats}</pre>{/if}
+  {#if session.status === 'live'}<div class="row"><Control onclick={() => shown.id === ROOT ? session.ask('edit') : session.ask('object', shown.id)}>ask god to edit {shown.id === ROOT ? 'this world' : shown.name}</Control></div>{/if}
+{/if}
+{#if selected && editable}
+  <div class="row">
+    <Button repeat on_close={() => patch({ scale: shown.scale / 1.05 })}><Icon name="minus" label="smaller" /></Button><Button repeat on_close={() => patch({ scale: shown.scale * 1.05 })}><Icon name="plus" label="larger" /></Button>
+    <Control onclick={() => patch({ scale: 1 })}>reset size</Control>
+  </div>
+{/if}
+{#if selected && fills}
+  <div class="row"><Control onclick={() => editor.shift(shown.id, true)}>bring forward</Control><Control onclick={() => editor.shift(shown.id, false)}>send back</Control>
+    <Control onclick={() => editor.remove(shown.id)}>delete</Control></div>
 {/if}
 
 <style>

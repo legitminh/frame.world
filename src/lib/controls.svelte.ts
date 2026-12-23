@@ -1,4 +1,4 @@
-/** Movement keys and pointer preferences, which the player can change in settings. */
+/** Movement keys and pointer preferences, which the player can change on the home screen. */
 import { onPlayerDataReplaced } from './storage';
 
 export const MOVES = ['up', 'left', 'down', 'right', 'forward', 'backward'] as const;
