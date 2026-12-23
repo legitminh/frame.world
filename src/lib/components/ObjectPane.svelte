@@ -17,6 +17,7 @@
   const fills = $derived(may(active.id)), editable = $derived(may(shown.id));
   let name = $state(''), stats = $state('');
   $effect(() => { name = shown.name; stats = shown.stats ?? ''; });
+  const layers = $derived(read(tick, session.version, session.store.layersOf(active.id).toReversed())), on = $derived(read(tick, session.version, selected ? session.store.layerFor(shown) : undefined));
   const patch = (change: Partial<ObjectRecord>) => editor.patchObject(shown.id, change);
 </script>
 
@@ -56,6 +57,10 @@
   </div>
 {/if}
 {#if selected && fills}
+  {#if layers.length > 1}
+    <div class="row" role="group" aria-label="layer"><span>on layer</span>
+      {#each layers as layer (layer.id)}<Control onclick={() => editor.setLayer(shown.id, layer.id)} disabled={on?.id === layer.id} aria-label={`put on ${layer.name}`} aria-pressed={on?.id === layer.id}>{layer.name}{on?.id === layer.id ? ' ✓' : ''}</Control>{/each}</div>
+  {/if}
   <div class="row"><Control onclick={() => editor.shift(shown.id, true)}>bring forward</Control><Control onclick={() => editor.shift(shown.id, false)}>send back</Control>
     <Control onclick={() => editor.remove(shown.id)}>delete</Control></div>
 {/if}

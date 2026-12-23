@@ -151,6 +151,22 @@ test('snapping: objects and shapes go to the grid; shift pauses or switches it',
   expect(errors).toEqual([]);
 });
 
+test('layers: an object is above the art of its layer and below the layers over it', async ({ browser }) => {
+  const { page, errors } = await person(browser);
+  // Art of the world, an object over it with its own art, all in one place.
+  const paint = (color: string) => page.evaluate((color) => { const { session, editor } = (window as any).frame, layer = editor.layer.id; editor.commit([{ put: { kind: 'stroke', id: `s-${color.slice(1)}`, parent: layer, order: 1, x: 0, y: 0, step: 1 / 64, color, size: 0, opacity: 1, minSize: 0, sizePressure: false, pressureGamma: 1, fill: true, points: [-0.4, -0.4, 1, 0.4, -0.4, 1, 0.4, 0.4, 1, -0.4, 0.4, 1] } }]); }, color);
+  const seen = () => page.evaluate(() => { const { renderer, view } = (window as any).frame; renderer.render(); const { x, y } = view.project({ x: 0.2, y: 0.2 }, 0, 0); return renderer.sample(x, y); });
+  await paint('#ff0000'); expect(await seen()).toBe('#ff0000');
+  await button(page, 'object').click(); await page.evaluate(() => (window as any).frame.view.home()); await button(page, 'add object').click();
+  await page.evaluate(() => { const { session, editor } = (window as any).frame, item = session.store.all().find((record: any) => record.name === 'object 1'); editor.patchObject(item.id, { x: 0, y: 0 }); editor.open(item.id); });
+  await paint('#00ff00'); await page.evaluate(() => { const { editor } = (window as any).frame; editor.close(); }); expect(await seen()).toBe('#00ff00');
+  // A new layer over it covers the object; the object can be put on that layer and is on top again.
+  await page.evaluate(() => (window as any).frame.editor.addLayer()); await paint('#0000ff'); expect(await seen()).toBe('#0000ff');
+  if (!await button(page, 'go inside').count()) await button(page, 'object 1').click();
+  await button(page, 'put on layer 2').click(); expect(await seen()).toBe('#00ff00'); await shot(page, 'object-layer');
+  expect(errors).toEqual([]);
+});
+
 test('parents: an object goes into another and out again without moving in the world', async ({ browser }) => {
   const { page, errors } = await person(browser), list = page.getByRole('list', { name: 'objects' });
   await button(page, 'object').click(); await button(page, 'add object').click();

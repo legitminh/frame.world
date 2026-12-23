@@ -33,6 +33,7 @@ Keyflow and visual.editor are pinned to commits in `package.json` and, by the sa
 | select an object | click it, or pick it in the object pane |
 | go into an object | click it again. Escape goes back out |
 | move an object | drag it. Anyone who may edit the object can |
+| put an object behind some art | it shows above the art of its own layer and below the layers over it. Choose its layer in the object pane |
 | snap to the grid | on by default for moved objects, lines and shapes. Hold shift to place freely, tap shift or use the magnet to switch it |
 | change an object's parent | select it, then move out or move into in the object pane, which lists what is directly in the open object |
 | draw | pick a tool. Pick it again for its settings, in place of the toolbar. Escape goes back, then puts it away |

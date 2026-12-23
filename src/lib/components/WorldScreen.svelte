@@ -126,7 +126,11 @@
     else if (active !== ROOT) close();
     else exit();
   }
-  function addObject() { const id = editor.addObject(`object ${session.store.objectsOf(editor.active).length + 1}`); if (id) { select(id); notify('added in the middle of the view. drag it to move it.'); } }
+  function addObject() {
+    const { layer } = editor;
+    if (layer && (!layer.visible || layer.locked)) { notify('the active layer is hidden or locked.'); return; }
+    const id = editor.addObject(`object ${session.store.objectsOf(editor.active).length + 1}`); if (id) { select(id); notify('added in the middle of the view. drag it to move it.'); }
+  }
 
   // ---------------------------------------------------------------- snapping
   /** Shift held turns snapping off for as long as it is held; tapped alone, it switches snapping. */
