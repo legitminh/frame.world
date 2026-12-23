@@ -16,6 +16,8 @@ export type ClientMessage =
   | { t: 'load'; records: unknown[]; last: boolean }
   | { t: 'ops'; n: number; ops: unknown[] }
   | { t: 'at'; x: number; y: number }
+  /** An object is being dragged, from where to where in its parent; `done` when it was let go. */
+  | { t: 'drag'; object: string; from: readonly [number, number]; to: readonly [number, number]; done: boolean }
   | { t: 'chat'; text: string }
   | { t: 'name'; name: string }
   | { t: 'request'; want: Want; object?: string }
@@ -29,6 +31,7 @@ export type ServerMessage =
   | { t: 'ops'; ops: unknown[] }
   | { t: 'ack'; n: number; fix: unknown[] }
   | { t: 'at'; conn: string; x: number; y: number }
+  | { t: 'drag'; conn: string; object: string; from: readonly [number, number]; to: readonly [number, number]; done: boolean }
   | { t: 'players'; players: Player[] }
   | { t: 'chat'; message: ChatMessage }
   | { t: 'role'; role: Role }

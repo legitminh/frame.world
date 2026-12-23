@@ -30,18 +30,21 @@ Keyflow and visual.editor are pinned to commits in `package.json` and, by the sa
 | --- | --- |
 | move | `w` `a` `s` `d`, or drag with the right button or two fingers. Hold to speed up |
 | forward and back | `q` and `e`, or the wheel. In 2d this zooms |
-| select an object | click it, or pick it in the object pane |
+| select an object | click it, or pick it in the setting pane |
 | go into an object | click it again. Escape goes back out |
-| move an object | drag it. Anyone who may edit the object can |
-| put an object behind some art | it shows above the art of its own layer and below the layers over it. Choose its layer in the object pane |
+| move an object | drag it. Anyone who may edit the object can. Everyone sees an arrow from where it was, for at least a second, with the manhattan distance, the true distance and the displacement (right, down) in units |
+| put an object behind some art | it shows above the art of its own layer and below the layers over it. Choose its layer in the setting pane |
 | snap to the grid | on by default for moved objects, lines and shapes. A square is always one unit, whatever the zoom; inside an object, which is one unit across, it is a tenth. A globe is tiled like a wrapped cube (equal-angle squares), so its squares are about a unit everywhere, poles included. Tap shift or click the magnet to switch it; hold shift for the opposite until you let go |
-| change an object's parent | select it, then move out or move into in the object pane, which lists what is directly in the open object |
+| lasso | draw around strokes and objects of the layer in use; it takes what is entirely inside. Drag the selection to move it, pull a handle to resize it, or clear it |
+| transform | moves and resizes the lasso's selection, or the object you click, or else the object you are inside. Everything goes around the pivot (the orange cross): moving takes it to a grid intersection, resizing leaves it in place and makes the size a whole number of squares. The pivot of a selection can be dragged. Strokes alone can also be stretched by their edges |
+| undo and redo | ⌘Z and ⌘⇧Z (Ctrl elsewhere), or their icons. Hold ⌘ to see the shortcuts |
+| change an object's parent | select it, then move out or move into in the setting pane, which lists what is directly in the open object |
 | draw | pick a tool. Pick it again for its settings, in place of the toolbar. Escape goes back, then puts it away |
 | brushes | the four circles. Each has its own color, size, opacity and type (pencil, ink, marker, airbrush and others), the same types as Notework's |
 | chat | click the chat line in the toolbar, which shows the latest messages. Enter sends, up and down bring back what you sent before, Escape closes, `@name` pings |
 | dice | `/d20`, `/2d6+3`, `/r4.0`, `/r4.1`, `/r6.0`, `/r8.0`, `/r100`. The server rolls; the numbers flicker for a second before they settle |
 
-Keys, theme, name and sign-in are on the home screen, which exiting a world leads to. The gear in a world is that world's config. The world's owner is its god: they decide who may edit the world or one object, export it, or set its geometry.
+Keys, theme, name and sign-in are on the home screen, which exiting a world leads to. The gear in a world is its setting pane: it edits the selected object, or the open one, and goes up to its parent or into its children. The world is the outermost object, so its link, file, geometry and background are there too. The world's owner is its god: they decide who may edit the world or one object, export it, or set its geometry.
 
 ## How it fits together
 

@@ -10,7 +10,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { packOp, packRecord, sanitizeOp, sanitizeRecord, WorldStore, type WorldOp, type WorldRecord } from 'visual.editor/world';
 import { diceHelp, roll, rollText } from '../../src/lib/world/dice';
-import { CHAT_LIMIT, chunks, cleanName, guestUid, isWorldCode, mayApply, userUid, worldCode,
+import { CHAT_LIMIT, chunks, cleanName, guestUid, isWorldCode, mayApply, mayEdit, userUid, worldCode,
   type AccessRequest, type ChatMessage, type ClientMessage, type Grant, type Member, type Player, type Role, type ServerMessage, type Want, type WorldInfo } from '../../src/lib/world/protocol';
 
 interface Env {
@@ -30,6 +30,7 @@ const MAX_MESSAGE = 4_000_000;
 const CHAT_KEPT = 200;
 /** How long a guest's empty world waits for someone to come back. */
 const GUEST_GRACE = 10 * 60;
+const isPoint = (at: unknown): at is [number, number] => Array.isArray(at) && at.length === 2 && at.every(Number.isFinite);
 const WANTS: readonly Want[] = ['edit', 'object', 'export', 'geometry'];
 
 function allowedOrigin(request: Request, env: Env) {
@@ -124,6 +125,11 @@ export class World extends DurableObject<Env> {
     switch (message.t) {
       case 'ops': this.edit(ws, seat, message.n, message.ops); break;
       case 'at': if (Number.isFinite(message.x) && Number.isFinite(message.y)) this.cast({ t: 'at', conn: seat.conn, x: message.x, y: message.y }, ws); break;
+      case 'drag': {
+        const { object, from, to } = message;
+        if (typeof object === 'string' && this.store.object(object)?.parent && isPoint(from) && isPoint(to) && mayEdit(this.store, this.role(seat.uid), object)) this.cast({ t: 'drag', conn: seat.conn, object, from, to, done: message.done === true }, ws);
+        break;
+      }
       case 'chat': this.chat(ws, seat, message.text); break;
       case 'name': await this.rename(ws, seat, message.name); break;
       case 'request': this.ask(ws, seat, message.want, message.object); break;

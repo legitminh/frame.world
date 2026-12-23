@@ -66,6 +66,13 @@ test('a world: creation, permission, dice, requests and loading', { skip: !up &&
   guest.send({ t: 'ops', n: 4, ops: [{ put: { ...packRecord(records[0]), geometry: 'sphere' } }] });
   assert.equal((await guest.next('ack', (message) => message.n === 4)).fix.length, 1, 'geometry needs its own permission');
 
+  // Everyone sees a drag, but only of an object that person may move.
+  const dragged = god.next('drag');
+  guest.send({ t: 'drag', object: ROOT, from: [0, 0], to: [1, 1], done: false });
+  guest.send({ t: 'drag', object: 'o1', from: [0, 'x'], to: [1, 1], done: false });
+  guest.send({ t: 'drag', object: 'o1', from: [50, 2], to: [53, 4], done: true });
+  { const { conn: _, ...rest } = await dragged; assert.deepEqual(rest, { t: 'drag', object: 'o1', from: [50, 2], to: [53, 4], done: true }); }
+
   // Chat, pings and dice.
   const ping = god.next('chat');
   guest.send({ t: 'chat', text: 'hi @Zeus' });

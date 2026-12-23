@@ -29,7 +29,7 @@ async function drag(page: Page, from: [number, number], to: [number, number], op
 async function setting(page: Page, tool: string | RegExp, ...settings: RegExp[]) {
   await button(page, tool).click(); await button(page, tool).click();
   for (const name of settings) await button(page, name).click();
-  await page.keyboard.press('Escape'); await expect(button(page, 'config')).toBeEnabled();
+  await page.keyboard.press('Escape'); await expect(button(page, 'setting')).toBeEnabled();
 }
 async function click(page: Page, dx: number, dy: number) {
   await page.mouse.click(MIDDLE.x + dx, MIDDLE.y + dy);
@@ -72,7 +72,7 @@ test('drawing: brush, shape, fill, eyedropper, eraser, undo and saving', async (
   await page.keyboard.press('Meta+Shift+z'); expect(await count(page, 'stroke')).toBe(2);
   await button(page, 'eraser').click(); await drag(page, [-300, -100], [-200, 0]); expect(await count(page, 'stroke')).toBe(1);
   await page.waitForTimeout(300); await page.reload(); await live(page); expect(await count(page, 'stroke')).toBe(1);
-  await button(page, 'config').click(); const download = page.waitForEvent('download'); await button(page, 'export this world').click();
+  await button(page, 'setting').click(); const download = page.waitForEvent('download'); await button(page, 'export this world').click();
   const path = await (await download).path(); await button(page, 'start empty').click(); await button(page, 'replace').click(); await expect.poll(() => count(page, 'stroke')).toBe(0);
   await page.locator('input[type=file]').setInputFiles({ name: 'mine.world', mimeType: 'text/plain', buffer: (await import('node:fs')).readFileSync(path) });
   await button(page, 'replace').click(); await expect.poll(() => count(page, 'stroke')).toBe(1);
@@ -130,7 +130,7 @@ test('brushes: four, each with its own color, size and opacity', async ({ browse
 
 test('objects: add, move, open, draw inside and leave', async ({ browser }) => {
   const { page, errors } = await person(browser);
-  await button(page, 'object').click(); await button(page, 'add object').click(); expect(await count(page, 'object')).toBe(2);
+  await button(page, 'setting').click(); await button(page, 'add object').click(); expect(await count(page, 'object')).toBe(2);
   const middle = await page.evaluate(() => { const box = document.querySelector('.surface')!.getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]; });
   await drag(page, [middle[0] - MIDDLE.x, middle[1] - MIDDLE.y], [130, 70]);
   const place = () => page.evaluate(() => { const item = (window as any).frame.session.store.all().find((record: any) => record.kind === 'object' && record.parent); return { x: item.x, y: item.y }; });
@@ -138,7 +138,7 @@ test('objects: add, move, open, draw inside and leave', async ({ browser }) => {
   // One click selects, on the canvas and in the list; another goes inside.
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await expect(page.getByText('object 1 selected')).toHaveCount(0);
   await settled(page); await click(page, ...await spot(page, 'object 1')); await expect(page.getByText('object 1 selected')).toBeVisible(); await expect(page.getByText('inside object 1')).toHaveCount(0);
-  await button(page, 'object').click(); await expect(button(page, 'object 1')).toHaveAttribute('aria-pressed', 'true'); await shot(page, 'object-selected');
+  await button(page, 'setting').click(); await expect(button(page, 'object 1')).toHaveAttribute('aria-pressed', 'true'); await shot(page, 'object-selected');
   await settled(page); await click(page, ...await spot(page, 'object 1')); await settled(page); await expect(page.getByText('inside object 1')).toBeVisible();
   await button(page, 'brush 1').click(); await drag(page, [-60, -60], [60, 60]);
   await shot(page, 'object');
@@ -160,7 +160,7 @@ test('objects: add, move, open, draw inside and leave', async ({ browser }) => {
 test('snapping: objects and shapes go to the grid; shift pauses or switches it', async ({ browser }) => {
   const { page, errors } = await person(browser), snap = button(page, 'snap to grid');
   await expect(snap).toHaveAttribute('aria-pressed', 'true');
-  await button(page, 'object').click(); await button(page, 'add object').click(); await button(page, 'object').click(); await settled(page);
+  await button(page, 'setting').click(); await button(page, 'add object').click(); await button(page, 'setting').click(); await settled(page);
   const item = () => page.evaluate(() => { const { x, y } = (window as any).frame.session.store.all().find((record: any) => record.kind === 'object' && record.parent); return [x, y]; });
   const by = async (dx: number, dy: number) => { const [x, y] = await spot(page, 'object 1'); await drag(page, [x, y], [x + dx, y + dy]); }, whole = (at: number[]) => at.every(Number.isInteger);
   const start = await item(); expect(whole(start)).toBe(true);
@@ -211,7 +211,7 @@ test('layers: an object is above the art of its layer and below the layers over 
   const paint = (color: string) => page.evaluate((color) => { const { session, editor } = (window as any).frame, layer = editor.layer.id; editor.commit([{ put: { kind: 'stroke', id: `s-${color.slice(1)}`, parent: layer, order: 1, x: 0, y: 0, step: 1 / 64, color, size: 0, opacity: 1, minSize: 0, sizePressure: false, pressureGamma: 1, fill: true, points: [-0.4, -0.4, 1, 0.4, -0.4, 1, 0.4, 0.4, 1, -0.4, 0.4, 1] } }]); }, color);
   const seen = () => page.evaluate(() => { const { renderer, view } = (window as any).frame; renderer.render(); const { x, y } = view.project({ x: 0.2, y: 0.2 }, 0, 0); return renderer.sample(x, y); });
   await paint('#ff0000'); expect(await seen()).toBe('#ff0000');
-  await button(page, 'object').click(); await page.evaluate(() => (window as any).frame.view.home()); await button(page, 'add object').click();
+  await button(page, 'setting').click(); await page.evaluate(() => (window as any).frame.view.home()); await button(page, 'add object').click();
   await page.evaluate(() => { const { session, editor } = (window as any).frame, item = session.store.all().find((record: any) => record.name === 'object 1'); editor.patchObject(item.id, { x: 0, y: 0 }); editor.open(item.id); });
   await paint('#00ff00'); await page.evaluate(() => { const { editor } = (window as any).frame; editor.close(); }); expect(await seen()).toBe('#00ff00');
   // A new layer over it covers the object; the object can be put on that layer and is on top again.
@@ -240,7 +240,7 @@ test('dice: a roll flickers for a second in both chats, then settles on the real
 
 test('parents: an object goes into another and out again without moving in the world', async ({ browser }) => {
   const { page, errors } = await person(browser), list = page.getByRole('list', { name: 'objects' });
-  await button(page, 'object').click(); await button(page, 'add object').click();
+  await button(page, 'setting').click(); await button(page, 'add object').click();
   const middle = await page.evaluate(() => { const box = document.querySelector('.surface')!.getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]; });
   await drag(page, [middle[0] - MIDDLE.x, middle[1] - MIDDLE.y], [220, 90]); await button(page, 'add object').click();
   const where = () => page.evaluate(() => { const { editor, session } = (window as any).frame, item = session.store.all().find((record: any) => record.name === 'object 2'), { root } = session.store, { chart, m } = editor.frameOf(item.id); return { parent: item.parent === root.id ? 'world' : session.store.object(item.parent).name, x: chart.x + m[4], y: chart.y + m[5], scale: m[0] }; });
@@ -257,14 +257,90 @@ test('parents: an object goes into another and out again without moving in the w
   expect(errors).toEqual([]);
 });
 
+test('setting: the world and its objects are edited in one pane, going down to children and up to parents', async ({ browser }) => {
+  const { page, errors } = await person(browser), pane = page.getByRole('complementary', { name: 'setting' }), shape = button(page, /^2d plane/);
+  await expect(button(page, 'config')).toHaveCount(0); await expect(button(page, 'object')).toHaveCount(0); await expect(button(page, 'setting').locator('svg[data-icon=settings]')).toBeVisible();
+  // The world is the outermost object: its geometry, file and link are here, and only for it.
+  await button(page, 'setting').click(); await expect(shape).toBeVisible(); await expect(button(page, 'copy link')).toBeVisible(); await expect(button(page, /^up to/)).toHaveCount(0); await shot(page, 'setting-world');
+  await button(page, 'add object').click(); await expect(pane.getByRole('heading', { name: 'object 1', exact: true })).toBeVisible(); await expect(shape).toHaveCount(0);
+  await button(page, /^up to/).click(); await expect(shape).toBeVisible();
+  await button(page, 'object 1').click(); await button(page, 'go inside').click(); await expect(pane.getByRole('heading', { name: 'in object 1' })).toBeVisible(); await expect(shape).toHaveCount(0);
+  await button(page, 'add object').click(); await expect(button(page, 'up to object 1')).toBeVisible(); await shot(page, 'setting-child');
+  await button(page, 'up to object 1').click(); await button(page, /^up to/).click(); await settled(page); await expect(shape).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('lasso and transform: a selection, or the object at hand, moves and resizes around its pivot, on the grid', async ({ browser }) => {
+  const god = await person(browser), { page } = god, guest = await person(browser, `/#world/${await page.evaluate(() => (window as any).frame.session.code)}`);
+  /** Two objects and a stroke on the grid, and one object apart. */
+  await page.evaluate(() => { const { editor, session } = (window as any).frame, layer = editor.layer.id, put = (id: string, x: number, y: number) => ({ put: { kind: 'object', id, parent: 'root', name: id, x, y, scale: 1, layer, order: 1 } });
+    editor.commit([put('a', -3, 0), put('b', -2, 0), put('far', 4, 0), { put: { kind: 'stroke', id: 's', parent: layer, order: 1, x: -3, y: 1, step: 1 / 64, points: [0, 0, 1, 1, .5, 1], color: '#c92a2a', size: .1, minSize: 0, sizePressure: false, opacity: 1, pressureGamma: 1, fine: true } }]); });
+  const item = (id: string, from = page) => from.evaluate((id) => { const { x, y, scale, size, points } = (window as any).frame.session.store.get(id); return { x, y, scale, size, end: points?.slice(3, 5) }; }, id);
+  const at = (x: number, y: number) => page.evaluate(([x, y, mx, my]) => { const { view } = (window as any).frame, p = view.project({ x, y }, 0, 0), box = document.querySelector('.surface')!.getBoundingClientRect(); return [box.x + p.x - mx, box.y + p.y - my] as [number, number]; }, [x, y, MIDDLE.x, MIDDLE.y] as const);
+  const pull = async (from: [number, number], to: [number, number]) => drag(page, await at(...from), await at(...to));
+  const history = () => page.evaluate(() => (window as any).frame.editor.undos.length), marks = page.locator('.selection-marks'), undo = () => page.keyboard.press('ControlOrMeta+z');
+  await button(page, 'lasso').click();
+  const loop = await Promise.all(([[-4, -1], [-1, -1], [-1, 2], [-4, 2]] as const).map(([x, y]) => at(x, y)));
+  await page.mouse.move(MIDDLE.x + loop[0][0], MIDDLE.y + loop[0][1]); await page.mouse.down(); for (const [x, y] of loop.slice(1)) await page.mouse.move(MIDDLE.x + x, MIDDLE.y + y, { steps: 6 }); await page.mouse.up();
+  await expect(marks.locator('.box')).toHaveCount(1); await expect(marks.locator('.handle')).toHaveCount(4); await shot(page, 'lasso');
+  // Moved together by whole squares, as one step, and seen by others.
+  const steps = await history(); await pull([-3, 0], [-2.1, -1.2]);
+  expect(await item('a')).toMatchObject({ x: -2, y: -1 }); expect(await item('b')).toMatchObject({ x: -1, y: -1 }); expect(await item('s')).toMatchObject({ x: -2, y: 0 }); expect(await item('far')).toMatchObject({ x: 4, y: 0 });
+  expect(await history()).toBe(steps + 1); await expect.poll(async () => (await item('a', guest.page)).x).toBe(-2);
+  await undo(); expect(await item('a')).toMatchObject({ x: -3, y: 0 }); await page.keyboard.press('ControlOrMeta+Shift+z'); expect(await item('a')).toMatchObject({ x: -2, y: -1 }); await undo();
+  // Clear removes just the selection.
+  await button(page, 'clear selected').click(); expect(await count(page, 'object')).toBe(2); expect(await count(page, 'stroke')).toBe(0); await undo(); expect(await count(page, 'object')).toBe(4);
+  // Transform takes the object that is clicked: pulled by a corner it covers whole squares, around its center.
+  await button(page, 'transform').click(); await click(page, ...await at(4, 0)); await expect(marks.locator('.handle')).toHaveCount(4); await expect(page.getByText('inside far')).toHaveCount(0);
+  await pull([4.5, .5], [5.4, 1.4]); expect(await item('far')).toMatchObject({ x: 4, y: 0, scale: 3 }); await shot(page, 'transform');
+  await pull([4, 0], [3.1, 1.1]); expect(await item('far')).toMatchObject({ x: 3, y: 1, scale: 3 });
+  // Holding shift leaves the grid.
+  await page.keyboard.down('Shift'); await pull([3, 1], [3.3, 1]); await page.keyboard.up('Shift'); expect((await item('far')).x).toBeCloseTo(3.3, 1); await undo();
+  // Inside an object with nothing chosen, it is that object that moves, in its parent's coordinates.
+  await button(page, 'transform').click(); await click(page, ...await at(3, 1)); await click(page, ...await at(3, 1)); await settled(page); await expect(page.getByText('inside far')).toBeVisible();
+  await button(page, 'transform').click(); await pull([3, 1], [4.1, 1]); expect(await item('far')).toMatchObject({ x: 4, y: 1, scale: 3 }); await shot(page, 'transform-inside');
+  expect(god.errors).toEqual([]); expect(guest.errors).toEqual([]);
+});
+
+test('undo and redo: icons without keys of their own, and ⌘Z; shortcuts show only while held', async ({ browser }) => {
+  const { page, errors } = await person(browser);
+  await button(page, 'brush 1').click(); await drag(page, [-60, -60], [60, 60]); await expect(button(page, 'undo')).toBeEnabled();
+  for (const name of ['undo', 'redo']) expect((await button(page, name).textContent())!.trim()).toBe('');
+  await expect(page.getByText(/for shortcuts/)).toHaveCount(0);
+  await button(page, 'undo').click(); expect(await count(page, 'stroke')).toBe(0); await button(page, 'redo').click(); expect(await count(page, 'stroke')).toBe(1);
+  const sheet = page.locator('.sheet'); await expect(sheet).toBeHidden(); await page.keyboard.down('ControlOrMeta'); await expect(sheet).toBeVisible(); await page.keyboard.press('z'); expect(await count(page, 'stroke')).toBe(0); await page.keyboard.up('ControlOrMeta'); await expect(sheet).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('dragging: everyone sees how far an object has come, for at least a second', async ({ browser }) => {
+  const god = await person(browser), code = await god.page.evaluate(() => (window as any).frame.session.code);
+  await button(god.page, 'setting').click(); await button(god.page, 'add object').click(); await button(god.page, 'setting').click();
+  const guest = await person(browser, `/#world/${code}`); await expect.poll(() => count(guest.page, 'object')).toBe(2); await settled(god.page);
+  const { x, y } = MIDDLE, [dx, dy] = await spot(god.page, 'object 1'), text = ['manhat: 5', 'distance: 3.61', 'v = (3, -2)'], label = (page: Page) => page.locator('.measure');
+  // Held for longer than a second, it stays, and goes when let go of.
+  await god.page.mouse.move(x + dx, y + dy); await god.page.mouse.down(); await god.page.mouse.move(x + dx + 192, y + dy - 128, { steps: 8 });
+  for (const { page } of [god, guest]) await expect(label(page).locator('div')).toHaveText(text);
+  await god.page.waitForTimeout(1300); for (const { page } of [god, guest]) await expect(label(page)).toHaveCount(1);
+  expect(await label(god.page).evaluate((node) => getComputedStyle(node).fontSize)).toBe('40px');
+  // Right under the arrow's end, which is where the object is.
+  const box = (await label(god.page).boundingBox())!; expect(box.x + box.width / 2).toBeCloseTo(x + dx + 192, -1); expect(box.y - (y + dy - 128)).toBeGreaterThan(0); expect(box.y - (y + dy - 128)).toBeLessThan(12);
+  await shot(god.page, 'dragging'); await shot(guest.page, 'dragging-guest');
+  await god.page.mouse.up(); for (const { page } of [god, guest]) await expect(label(page)).toHaveCount(0, { timeout: 500 });
+  // A quick one is still there after it was let go of, in place of the one before it.
+  await drag(god.page, [dx + 192, dy - 128], [dx + 64, dy - 128]); await drag(god.page, [dx + 64, dy - 128], [dx, dy]); await god.page.waitForTimeout(500);
+  for (const { page } of [god, guest]) await expect(label(page)).toHaveCount(1);
+  for (const { page } of [god, guest]) await expect(label(page)).toHaveCount(0, { timeout: 1500 });
+  expect(god.errors).toEqual([]); expect(guest.errors).toEqual([]);
+});
+
 test('together: visiting, permission, chat, pings and dice', async ({ browser }) => {
   const god = await person(browser), code = await god.page.evaluate(() => (window as any).frame.session.code);
-  await button(god.page, 'object').click(); await button(god.page, 'add object').click(); await button(god.page, 'object').click();
+  await button(god.page, 'setting').click(); await button(god.page, 'add object').click(); await button(god.page, 'setting').click();
   const guest = await person(browser, `/#world/${code}`);
   await expect.poll(() => count(guest.page, 'object')).toBe(2);
   await expect(button(guest.page, 'brush 1')).toHaveCount(0); await expect(button(guest.page, 'permission')).toHaveCount(0);
-  await button(guest.page, 'config').click(); await expect(button(guest.page, 'export this world')).toHaveCount(0); await button(guest.page, 'ask god to export').click();
-  await button(guest.page, 'object').click(); await button(guest.page, /^ask god to edit/).click();
+  await button(guest.page, 'setting').click(); await expect(button(guest.page, 'export this world')).toHaveCount(0); await button(guest.page, 'ask god to export').click();
+  await button(guest.page, /^ask god to edit/).click();
   await button(god.page, /^permission/).click(); await expect(button(god.page, 'allow')).toHaveCount(2); await shot(god.page, 'permission');
   await button(god.page, 'allow').first().click(); await expect(button(god.page, 'allow')).toHaveCount(1); await button(god.page, 'allow').first().click();
   await expect(button(guest.page, 'brush 1')).toBeVisible(); await button(guest.page, 'brush 1').click(); await drag(guest.page, [-100, -100], [80, 40]);
@@ -296,10 +372,10 @@ test('together: visiting, permission, chat, pings and dice', async ({ browser })
 test('geometries: sphere can be drawn on, space can be walked', async ({ browser }) => {
   const { page, errors } = await person(browser);
   // Something standing in the world: an object with a drawing in it.
-  await button(page, 'object').click(); await button(page, 'add object').click(); await button(page, 'go inside').click(); await settled(page);
+  await button(page, 'setting').click(); await button(page, 'add object').click(); await button(page, 'go inside').click(); await settled(page);
   await setting(page, /^shape/, /^filled/, /^palette slot 5/); await drag(page, [-60, -60], [160, 160]);
   for (let i = 0; i < 4 && await page.getByText('inside object 1').count(); i++) await page.keyboard.press('Escape');
-  await settled(page); await button(page, 'config').click(); await button(page, '2d sphere').click(); await button(page, 'config').click();
+  await settled(page); await button(page, 'setting').click(); await button(page, '2d sphere').click(); await button(page, 'setting').click();
   await button(page, 'brush 1').click(); await drag(page, [-150, -80], [100, 60]); expect(await count(page, 'stroke')).toBe(2);
   await page.keyboard.press('Escape'); await page.keyboard.down('d'); await page.waitForTimeout(300); await page.keyboard.up('d');
   await page.keyboard.down('e'); await page.waitForTimeout(500); await page.keyboard.up('e'); await page.waitForTimeout(100); await shot(page, 'sphere');
@@ -314,7 +390,7 @@ test('geometries: sphere can be drawn on, space can be walked', async ({ browser
     await page.evaluate(([x, y, zoom]) => { const { view, renderer } = (window as any).frame; view.pose = { x, y, zoom, angle: 0 }; renderer.render(); }, [x, y, zoom] as const);
     await button(page, /^shape/).click(); await drag(page, [-110, -70], [130, 120]); await page.keyboard.press('Escape'); await page.waitForTimeout(150); await shot(page, `globe-${name}`);
   }
-  await button(page, 'config').click(); await button(page, '3d space').click(); await button(page, 'config').click(); await page.waitForTimeout(100); await shot(page, 'space');
+  await button(page, 'setting').click(); await button(page, '3d space').click(); await button(page, 'setting').click(); await page.waitForTimeout(100); await shot(page, 'space');
   const before = await pose(page); await drag(page, [0, 0], [100, 40], { button: 'right' }); expect((await pose(page)).angle).not.toBe(before.angle);
   await page.keyboard.down('w'); await page.waitForTimeout(300); await page.keyboard.up('w'); expect(await pose(page)).not.toEqual(before);
   await shot(page, 'space-moved');
@@ -323,9 +399,9 @@ test('geometries: sphere can be drawn on, space can be walked', async ({ browser
 
 test('settings: stylus only, theme and size last', async ({ browser }) => {
   const { page, errors } = await person(browser);
-  // In a world the gear is the world's config; exiting leads to one screen with the introduction and every setting.
+  // In a world the gear is the setting of the world and its objects; exiting leads to one screen with the introduction and every setting.
   await expect(button(page, 'layers').locator('svg[data-icon=layers]')).toBeVisible();
-  await expect(button(page, 'settings')).toHaveCount(0); await button(page, 'config').click(); await expect(page.getByRole('complementary', { name: 'config' })).toBeVisible(); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  await expect(button(page, 'settings')).toHaveCount(0); await button(page, 'setting').click(); await expect(page.getByRole('complementary', { name: 'setting' })).toBeVisible(); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
   await expect(page.getByRole('heading', { name: 'frame.world' })).toBeVisible(); await expect(page.getByRole('toolbar').getByRole('button')).toHaveText(/enter world$/); await shot(page, 'home');
   await button(page, 'world editor').click(); await button(page, 'on').click(); await page.keyboard.press('Escape');
   await button(page, 'light').click(); await button(page, '× 1.25').click(); await button(page, 'enter world').click(); await live(page);
@@ -350,7 +426,7 @@ test('by keyboard: layers, listing a world and visiting it', async ({ browser })
   await press(page, 'layers'); await expect(page.getByRole('heading', { name: /layers of/ })).toBeVisible();
   await press(page, 'add'); expect(await count(page, 'layer')).toBe(2);
   await press(page, /^hide layer 2/i); await expect(button(page, /^show layer 2/i)).toBeVisible(); await shot(page, 'layers');
-  await page.keyboard.press('Escape'); await press(page, 'config'); await press(page, 'listed publicly'); await expect(button(page, /listed publicly ✓/)).toBeVisible(); await shot(page, 'config');
+  await page.keyboard.press('Escape'); await press(page, 'setting'); await press(page, 'listed publicly'); await expect(button(page, /listed publicly ✓/)).toBeVisible(); await shot(page, 'setting');
   const mine = await page.evaluate(() => { const { session } = (window as any).frame; return { name: session.store.root.name, code: session.code }; });
   const guest = await person(browser, '/#world'); await press(guest.page, /visit another world/); await press(guest.page, mine.name);
   await expect.poll(() => guest.page.evaluate(() => (window as any).frame.session.code)).toBe(mine.code); await live(guest.page);

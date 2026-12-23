@@ -7,6 +7,7 @@ import { emptyWorld, packOp, packRecord, parseWorld, sanitizeOp, sanitizeRecord,
 import { accessToken, account } from '../account.svelte';
 import { displayName, guestSecret, identify, profile } from '../profile.svelte';
 import { diceHelp, roll, rollText } from './dice';
+import { DRAG_SHOWN, type Drag, type Point } from './drags';
 import { CHAT_LIMIT, chunks, isWorldCode, mayEdit, worldCode, type AccessRequest, type ChatMessage, type ClientMessage, type Member, type Player, type Role, type ServerMessage, type Want, type WorldInfo } from './protocol';
 
 const SERVER = (import.meta.env.VITE_WORLD_URL as string | undefined)?.replace(/\/+$/, '') || (import.meta.env.DEV ? 'http://localhost:8788' : '');
@@ -35,6 +36,8 @@ class WorldSession {
   conn = $state('');
   /** Where others are, by connection. */
   places = $state.raw<Record<string, { x: number; y: number }>>({});
+  /** Objects being dragged, by anyone, and those let go of too soon to have been seen. */
+  drags = $state.raw<Drag[]>([]);
   /** Counts world changes, for views that read the store. */
   version = $state(0);
   /** Set when someone pings this person; the newest message that did. */
@@ -97,13 +100,14 @@ class WorldSession {
     if (this.own && this.code && this.status !== 'idle') this.kept = { code: this.code, records: this.store.all(), only: this.status === 'offline' && this.store.version > 2 };
     this.visit++; clearTimeout(this.timer);
     this.socket?.close(); this.socket = undefined;
-    this.status = 'idle'; this.role = { god: false }; this.players = []; this.chat = []; this.members = []; this.requests = []; this.places = {}; this.isPublic = false; this.pinged = undefined;
+    this.status = 'idle'; this.role = { god: false }; this.players = []; this.chat = []; this.members = []; this.requests = []; this.places = {}; this.drags = []; this.dragged = undefined; this.isPublic = false; this.pinged = undefined;
     this.sent.clear(); this.pending.clear(); this.incoming = []; this.attempt = 0; this.replacing = false; this.loading = false;
   }
   private fail(text: string) { this.visit++; clearTimeout(this.timer); this.status = 'closed'; this.error = text; this.socket?.close(); this.socket = undefined; }
   /** No server: your own world goes on alone, someone else's waits. */
   private alone(text: string) {
     if (this.own) { this.status = 'offline'; this.role = { god: true }; this.players = []; this.places = {}; } else this.status = 'connecting';
+    this.drags = this.drags.filter((drag) => !drag.conn);
     this.error = text;
   }
 
@@ -162,7 +166,8 @@ class WorldSession {
         break;
       }
       case 'at': this.places = { ...this.places, [message.conn]: { x: message.x, y: message.y } }; break;
-      case 'players': this.players = message.players; this.places = Object.fromEntries(Object.entries(this.places).filter(([conn]) => message.players.some((player) => player.conn === conn))); break;
+      case 'players': this.players = message.players; this.places = Object.fromEntries(Object.entries(this.places).filter(([conn]) => message.players.some((player) => player.conn === conn))); this.drags = this.drags.filter(({ conn }) => !conn || message.players.some((player) => player.conn === conn)); break;
+      case 'drag': this.follow(message.conn, message.object, message.from, message.to, message.done); break;
       case 'chat':
         this.hear(message.message);
         if (message.message.pings?.includes(profile.uid) && message.message.uid !== profile.uid) this.pinged = message.message;
@@ -182,6 +187,8 @@ class WorldSession {
   /** Send edits that are already in the store. */
   edit(ops: WorldOp[]) {
     if (!ops.length) return;
+    // Many at once go in several messages, as each has a largest size.
+    if (ops.length > 200) { for (let i = 0; i < ops.length; i += 200) this.edit(ops.slice(i, i + 200)); return; }
     this.localEdits = true;
     if (this.localOnly) return; // The whole world is sent on connecting.
     const n = ++this.n;
@@ -210,6 +217,28 @@ class WorldSession {
     const result = text.startsWith('/') ? roll(text) : undefined, note = text.startsWith('/') && !result;
     this.hear({ id: 0, uid: note ? '' : profile.uid, name: note ? '' : displayName(), text: result ? rollText(result) : note ? diceHelp() : text.slice(0, CHAT_LIMIT), at: Date.now(), kind: result ? 'roll' as const : note ? 'note' as const : 'say' as const });
     return true;
+  }
+  // ---------------------------------------------------------------- dragging
+  private dragId = 0;
+  /** Take in the next step of someone's drag; a finished one goes away once it has been seen long enough. */
+  private follow(conn: string, object: string, from: Point, to: Point, done: boolean) {
+    const now = performance.now(), last = this.drags.find((drag) => drag.conn === conn && !drag.done), parent = this.store.object(object)?.parent ?? last?.parent;
+    if (!parent) return;
+    const same = last?.object === object ? last : undefined, moved = from[0] !== to[0] || from[1] !== to[1];
+    const drag: Drag = { id: same?.id ?? ++this.dragId, conn, uid: conn ? this.players.find((player) => player.conn === conn)?.uid ?? conn : profile.uid, object, parent, from, to, since: same?.since ?? (moved ? now : undefined), done };
+    // Someone's next drag takes the place of their last one, so that two labels never cover each other.
+    this.drags = [...this.drags.filter((item) => item !== last && (item.conn !== conn || !moved)), drag];
+    if (done) setTimeout(() => { this.drags = this.drags.filter((item) => item !== drag); }, moved ? Math.max(0, drag.since! + DRAG_SHOWN - now) : 0);
+  }
+  private dragged?: { object: string; from: Point; to: Point }; private dragTimer?: ReturnType<typeof setTimeout>;
+  /** Show everyone the object this person is dragging: the latest place a few times a second, and always the last one. */
+  drag(object: string, from: Point, to: Point, done = false) {
+    const last = this.dragged;
+    if (!done && last?.object === object && last.from === from && last.to[0] === to[0] && last.to[1] === to[1]) return;
+    this.dragged = done ? undefined : { object, from, to };
+    this.follow('', object, from, to, done);
+    if (done) { clearTimeout(this.dragTimer); this.dragTimer = undefined; this.send({ t: 'drag', object, from, to, done }); return; }
+    this.dragTimer ??= setTimeout(() => { this.dragTimer = undefined; if (this.dragged) this.send({ t: 'drag', ...this.dragged, done: false }); }, 80);
   }
   place(x: number, y: number) { this.send({ t: 'at', x, y }); }
   rename() { this.send({ t: 'name', name: displayName() }); }

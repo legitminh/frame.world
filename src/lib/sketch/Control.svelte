@@ -1,9 +1,9 @@
 <script lang="ts">
   import { tick, type Snippet } from 'svelte';
-  import { Button, StaticButton, type Shortcut } from '@legitminh/keyflow';
+  import { Button, Interactable, StaticButton, type Shortcut } from '@legitminh/keyflow';
 
   /** A Keyflow button with an accessible name, tooltip and toggle state kept off the shortcut label. */
-  let { children, onclick, disabled = false, keys, fire, priority, glide = false, terminal = false, class: className = '', 'aria-label': ariaLabel, 'aria-pressed': ariaPressed, title }: {
+  let { children, onclick, disabled = false, keys, fire, priority, glide = false, terminal = false, bare = false, class: className = '', 'aria-label': ariaLabel, 'aria-pressed': ariaPressed, title }: {
     children?: Snippet;
     onclick: () => void;
     disabled?: boolean;
@@ -14,6 +14,8 @@
     priority?: number;
     glide?: boolean;
     terminal?: boolean;
+    /** Only for the pointer: no key of its own and none shown, for what has a well-known shortcut elsewhere. */
+    bare?: boolean;
     class?: string;
     'aria-label'?: string;
     'aria-pressed'?: boolean;
@@ -46,7 +48,9 @@
 </script>
 
 <span class={`control ${className}`} bind:this={host}>
-  {#if keys}
+  {#if bare}
+    <Interactable registered={false} {disabled} on_close={onclick}>{@render children?.()}</Interactable>
+  {:else if keys}
     <StaticButton {keys} {fire} {glide} {terminal} {disabled} on_close={onclick}>{@render children?.()}</StaticButton>
   {:else}
     <Button {priority} {glide} {terminal} {disabled} on_close={onclick}>{@render children?.()}</Button>

@@ -40,5 +40,5 @@
       </div></li>
   {/each}
 </ul>
-{#if !people.length}<p class="muted">nobody else is here yet. share your world's link from config.</p>{/if}
+{#if !people.length}<p class="muted">nobody else is here yet. share your world's link from setting.</p>{/if}
 <p class="muted">anyone here receives the world's drawing to see it, so export only decides who gets the button.</p>

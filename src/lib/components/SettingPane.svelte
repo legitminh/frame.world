@@ -2,11 +2,15 @@
   import { Button, Icon, LineTextBox, TextBox } from '@legitminh/keyflow';
   import { ROOT, type ObjectRecord, type WorldEditor } from 'visual.editor';
   import Control from '../sketch/Control.svelte';
+  import WorldSettings from './WorldSettings.svelte';
   import { session } from '../world/session.svelte';
 
-  /** What is directly in the open object, one level at a time as on the canvas, and what is known about the selected one or the open one. */
-  let { editor, tick, selected, adopting = $bindable(), pick, moveInto, up, add }: {
-    editor: WorldEditor; tick: number; selected?: string; adopting: boolean; pick: (id: string) => void; moveInto: (parent: string) => void; up: () => void; add: () => void
+  /**
+   * Settings of the selected object, or else of the open one, and the way to its parent and children, one level at a
+   * time as on the canvas. The world is the outermost object.
+   */
+  let { editor, tick, selected, adopting = $bindable(), pick, moveInto, up, add, notify }: {
+    editor: WorldEditor; tick: number; selected?: string; adopting: boolean; pick: (id: string) => void; moveInto: (parent: string) => void; up: () => void; add: () => void; notify: (text: string) => void
   } = $props();
   const read = <T,>(..._: [...unknown[], T]): T => _[_.length - 1] as T;
   const active = $derived(read(tick, session.version, session.store.object(editor.active)!)), outer = $derived(read(session.version, active.parent === null ? undefined : session.store.object(active.parent)));
@@ -23,7 +27,7 @@
 
 <h3>in {active.name}</h3>
 <div class="row">
-  {#if outer}<Control onclick={up}>up to {outer.name}</Control>{/if}
+  {#if selected}<Control onclick={up}>up to {active.name}</Control>{:else if outer}<Control onclick={up}>up to {outer.name}</Control>{/if}
   {#if fills}<Control onclick={add}>add object</Control>{/if}
 </div>
 {#if adopting}<p class="muted">choose the object to put {shown.name} in</p>{/if}
@@ -44,7 +48,7 @@
   </div>
 {/if}
 {#if editable}
-  <div class="row"><span>name</span><LineTextBox bind:value={name} label="object name" maxlength={60} onexit={() => { if (name.trim() && name !== shown.name) patch({ name: name.trim() }); else name = shown.name; }} /></div>
+  <div class="row"><span>name</span><LineTextBox bind:value={name} label={shown.id === ROOT ? 'world name' : 'object name'} maxlength={60} onexit={() => { if (name.trim() && name !== shown.name) patch({ name: name.trim() }); else name = shown.name; }} /></div>
   <TextBox bind:value={stats} label="stats" placeholder={'stats, one per line, such as hp: 10'} rows={5} maxlength={4000} onexit={() => { if (stats !== (shown.stats ?? '')) patch({ stats }); }} />
 {:else}
   {#if shown.stats}<pre>{shown.stats}</pre>{/if}
@@ -64,6 +68,7 @@
   <div class="row"><Control onclick={() => editor.shift(shown.id, true)}>bring forward</Control><Control onclick={() => editor.shift(shown.id, false)}>send back</Control>
     <Control onclick={() => editor.remove(shown.id)}>delete</Control></div>
 {/if}
+{#if shown.id === ROOT}<WorldSettings {editor} {notify} />{/if}
 
 <style>
   pre { margin: 0; font: inherit; white-space: pre-wrap; }

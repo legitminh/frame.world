@@ -100,8 +100,5 @@ button, .drawing-bar { -webkit-user-select: none; user-select: none; -webkit-tou
 .pane p { margin: calc(var(--min-box) / 8) 0; }
 .pane ul { list-style: none; margin: 0; padding: 0; }
 .pane .row { margin: calc(var(--min-box) / 10) 0; gap: 2px .8ch; }
-/* What follows a spacer keeps to the right edge, also after the toolbar wraps. */
-.drawing-tools > .spacer { display: none; }
-.drawing-tools > .spacer + * { margin-left: auto; }
 /* On a phone a pane covers the world instead of squeezing it. */
 @media (max-width: 700px) { .pane { position: absolute; inset: 0 auto 0 0; width: 100%; max-width: 100%; } }

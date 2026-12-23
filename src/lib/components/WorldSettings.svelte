@@ -1,16 +1,16 @@
 <script lang="ts">
-  import { Button, Icon, LineTextBox } from '@legitminh/keyflow';
+  import { Button, Icon } from '@legitminh/keyflow';
   import { emptyWorld, MAX_RADIUS, ROOT, WORLD_GEOMETRIES, WORLD_EXTENSION, type WorldEditor, type WorldGeometry, type WorldRecord } from 'visual.editor';
   import Control from '../sketch/Control.svelte';
   import Overlay from './Overlay.svelte';
   import { displayName } from '../profile.svelte';
   import { session } from '../world/session.svelte';
 
+  /** What only the outermost object, the world itself, has: its link, file, geometry and background. */
   let { editor, notify }: { editor: WorldEditor; notify: (text: string) => void } = $props();
   const root = $derived((session.version, session.store.root));
   const NAMES: Record<WorldGeometry, [string, string]> = { plane: ['2d plane', 'endless and flat'], sphere: ['2d sphere', 'the surface of a globe'], space: ['3d space', 'walk among standing objects. only for looking around, for now'] };
-  let file = $state<HTMLInputElement>(), next = $state.raw<{ records: WorldRecord[]; label: string }>(), confirming = $state(false), name = $state('');
-  $effect(() => { name = root.name; });
+  let file = $state<HTMLInputElement>(), next = $state.raw<{ records: WorldRecord[]; label: string }>(), confirming = $state(false);
 
   async function pick(input: HTMLInputElement) {
     const chosen = input.files?.[0]; input.value = '';
@@ -30,10 +30,6 @@
   async function copy() { const link = `${location.origin}${location.pathname}#world/${session.code}`; try { await navigator.clipboard.writeText(link); notify('link copied.'); } catch { notify(link); } }
 </script>
 
-<h2>config</h2>
-{#if session.may(ROOT)}
-  <div class="row"><span>name</span><LineTextBox bind:value={name} label="world name" maxlength={60} onexit={() => { if (name.trim() && name !== root.name) editor.patchObject(ROOT, { name: name.trim() }); else name = root.name; }} /></div>
-{:else}<p>{root.name}</p>{/if}
 {#if session.serverSet}<div class="row"><span class="muted">code {session.code}</span><Control onclick={copy}>copy link</Control></div>
 {:else}<p class="muted">this site has no world server, so only you can be here. export your world to keep it.</p>{/if}
 {#if session.role.god && session.status === 'live'}
