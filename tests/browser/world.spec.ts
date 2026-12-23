@@ -136,11 +136,13 @@ test('snapping: objects and shapes go to the grid; shift pauses or switches it',
   const by = async (dx: number, dy: number) => { const [x, y] = await spot(page, 'object 1'); await drag(page, [x, y], [x + dx, y + dy]); }, whole = (at: number[]) => at.every(Number.isInteger);
   const start = await item(); expect(whole(start)).toBe(true);
   await by(90, 50); expect(await item()).toEqual([start[0] + 1, start[1] + 1]);
-  // Held: free, and back on afterwards.
-  await page.keyboard.down('Shift'); await expect(snap).toHaveAttribute('aria-pressed', 'false'); await page.waitForTimeout(350); await by(30, 20); await page.keyboard.up('Shift');
+  // Held: free, and back on afterwards. The magnet is filled only while it pulls.
+  const magnet = snap.locator('svg'); await expect(magnet).toHaveAttribute('data-icon', 'magnet-filled'); await shot(page, 'snap-on');
+  await page.keyboard.down('Shift'); await expect(magnet).toHaveAttribute('data-icon', 'magnet'); await expect(snap).toHaveAttribute('aria-pressed', 'false'); await page.waitForTimeout(350); await by(30, 20); await page.keyboard.up('Shift');
   expect(whole(await item())).toBe(false); await expect(snap).toHaveAttribute('aria-pressed', 'true');
+  await expect(magnet).toHaveAttribute('data-icon', 'magnet-filled');
   // Tapped: off until tapped again. A shortcut with shift is not a tap.
-  await page.keyboard.press('Shift'); await expect(snap).toHaveAttribute('aria-pressed', 'false'); await by(20, 25); expect(whole(await item())).toBe(false);
+  await page.keyboard.press('Shift'); await expect(magnet).toHaveAttribute('data-icon', 'magnet'); await shot(page, 'snap-off'); await expect(snap).toHaveAttribute('aria-pressed', 'false'); await by(20, 25); expect(whole(await item())).toBe(false);
   await page.keyboard.press('Shift'); await expect(snap).toHaveAttribute('aria-pressed', 'true'); await page.keyboard.press('Meta+Shift+z'); await expect(snap).toHaveAttribute('aria-pressed', 'true');
   await by(5, 40); expect(whole(await item())).toBe(true);
   // Shapes snap at both ends.
@@ -210,10 +212,13 @@ test('together: visiting, permission, chat, pings and dice', async ({ browser })
   await guest.page.waitForTimeout(150); await guest.page.keyboard.type('/2d6+3'); await guest.page.keyboard.press('Enter');
   await guest.page.waitForTimeout(150); await guest.page.keyboard.type('/r8.0'); await guest.page.keyboard.press('Enter');
   // The toolbar always has the latest on one line of a fixed width, newest at its right end, so nothing around it moves.
-  const line = god.page.locator('.chat-line'); await expect(line.locator('li.roll')).toHaveCount(2); await expect(god.page.locator('.chat')).toHaveCount(0);
+  const line = god.page.locator('.chat-line'); await expect(line.locator('.item.roll')).toHaveCount(2); await expect(god.page.locator('.chat')).toHaveCount(0);
   await settled(god.page);
-  const now = (await line.boundingBox())!, newest = (await line.locator('li').last().boundingBox())!; expect(now).toEqual(wide); expect(newest.x + newest.width).toBeLessThanOrEqual(now.x + now.width + 1); expect(newest.height).toBeLessThan(now.height);
+  const now = (await line.boundingBox())!, newest = (await line.locator('.item').last().boundingBox())!; expect(now).toEqual(wide); expect(newest.x + newest.width).toBeLessThanOrEqual(now.x + now.width + 1); expect(newest.height).toBeLessThan(now.height);
   await shot(guest.page, 'chat'); await shot(god.page, 'chat-summary');
+  // All of the line is the chat tool: a click on a message opens the chat, ready to type.
+  await line.locator('.item').last().click(); await expect(god.page.locator('.chat.full')).toBeVisible(); await god.page.keyboard.type('welcome'); await god.page.keyboard.press('Enter');
+  await expect(guest.page.locator('.chat li').filter({ hasText: 'welcome' })).toHaveCount(1); await god.page.waitForTimeout(150); await god.page.keyboard.press('Escape'); await expect(god.page.locator('.chat.full')).toHaveCount(0);
   await guest.page.keyboard.type('wasd'); await guest.page.keyboard.press('Escape'); await expect(guest.page.locator('.chat.full')).toHaveCount(0);
   await expect(god.page.getByText('wasd', { exact: true })).toHaveCount(0);
   expect(guest.errors).toEqual([]); expect(god.errors).toEqual([]);

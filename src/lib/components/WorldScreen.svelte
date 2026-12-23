@@ -270,7 +270,7 @@
     {:else}<ToolIcon name={name === 'shape' ? kit.shape : name as 'line'} />{/if}</Control>
 {/snippet}
 {#snippet snapping()}
-  <Control priority={-13} onclick={switchSnap} aria-pressed={kit.snap && !shifted} aria-label="snap to grid" title="snap to grid · tap shift to switch, hold shift to pause"><ToolIcon name="snap" /></Control>
+  <Control priority={-13} onclick={switchSnap} aria-pressed={kit.snap && !shifted} aria-label="snap to grid" title="snap to grid · tap shift to switch, hold shift to pause"><Icon name={kit.snap && !shifted ? 'magnet-filled' : 'magnet'} /></Control>
 {/snippet}
 {#snippet history()}
   <HoldLayer keys="mod">
@@ -302,8 +302,7 @@
         <Control priority={-30} onclick={() => { viewing = true; }}>view</Control>
         <Control priority={-29} onclick={() => toggle('layers')} aria-pressed={pane === 'layers'} aria-label="layers" title="layers"><Icon name="layers" /></Control>
         <Control priority={-28} onclick={() => toggle('object')} aria-pressed={pane === 'object'}>object</Control>
-        <Control priority={-27} onclick={() => { chatting = !chatting; }} aria-pressed={chatting}>chat</Control>
-        <ChatLine open={() => { chatting = true; }} />
+        <ChatLine priority={-27} open={chatting} toggle={() => { chatting = !chatting; }} />
         {#if session.role.god && session.status === 'live'}<Control priority={-26} onclick={() => toggle('permission')} aria-pressed={pane === 'permission'}>permission{session.requests.length ? ` (${session.requests.length})` : ''}</Control>{/if}
         {#if editable}
           <span class="gap" aria-hidden="true"></span>
@@ -340,7 +339,7 @@
         <div class="closed"><p>{session.error}</p><div class="row"><Control onclick={() => visit()}>go to my world</Control></div></div>
       {/if}
       {@render history()}
-      {#if keypath_visibility.visible && editable}<span class="hint muted">hold {format_shortcut('mod', $input_platform)} for shortcuts · tap shift to {kit.snap ? 'stop snapping' : 'snap'}, hold it to place freely</span>{/if}
+      {#if keypath_visibility.visible && editable}<span class="hint muted">hold {format_shortcut('mod', $input_platform)} for shortcuts · {kit.snap ? 'tap shift to stop snapping, hold it to place freely' : 'tap shift to snap'}</span>{/if}
     </div>
     {#if pane && pane !== 'object'}
       <aside class="pane right" aria-label={pane}>

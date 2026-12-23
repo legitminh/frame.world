@@ -37,7 +37,7 @@ Keyflow and visual.editor are pinned to commits in `package.json` and, by the sa
 | snap to the grid | on by default for moved objects, lines and shapes. Hold shift to place freely, tap shift or use the magnet to switch it |
 | change an object's parent | select it, then move out or move into in the object pane, which lists what is directly in the open object |
 | draw | pick a tool. Pick it again for its settings, in place of the toolbar. Escape goes back, then puts it away |
-| chat | the chat tool. Enter sends, Escape closes, `@name` pings |
+| chat | click the chat line in the toolbar, which shows the latest messages. Enter sends, Escape closes, `@name` pings |
 | dice | `/d20`, `/2d6+3`, `/r4.0`, `/r4.1`, `/r6.0`, `/r8.0`, `/r100`. The server rolls |
 
 Keys, theme, name and sign-in are on the home screen, which exiting a world leads to. The gear in a world is that world's config. The world's owner is its god: they decide who may edit the world or one object, export it, or set its geometry.
