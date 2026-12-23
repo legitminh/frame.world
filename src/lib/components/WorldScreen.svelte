@@ -1,21 +1,23 @@
 <script lang="ts">
   /** The world view: the toolbar, the canvas, movement and the panes. */
   import { onMount, tick as rendered, untrack } from 'svelte';
-  import { format_shortcut, HoldLayer, input_platform, keypath_visibility, state_theme, StaticButton } from '@legitminh/keyflow';
+  import { format_shortcut, HoldLayer, input_platform, keypath_visibility, state_theme, StaticButton, SubKeyframe, type SubKeyframeController } from '@legitminh/keyflow';
   import { betweenPoses, DRAWING_TOOLS, fromPointerEvents, INK, InputController, ROOT, WorldEditor, WorldRenderer, WorldView, type Pose, type WorldTool } from 'visual.editor';
   import Control from '../sketch/Control.svelte';
+  import SlotIcon from '../sketch/SlotIcon.svelte';
   import ToolIcon from '../sketch/ToolIcon.svelte';
+  import { EyedropperIcon } from 'visual.editor/keyflow';
   import Chat from './Chat.svelte';
   import ConfigPane from './ConfigPane.svelte';
-  import DrawStream from './DrawStream.svelte';
   import LayerPane from './LayerPane.svelte';
   import Movement from './Movement.svelte';
   import ObjectPane from './ObjectPane.svelte';
   import PermissionPane from './PermissionPane.svelte';
+  import ToolSettings from './ToolSettings.svelte';
   import VisitPane from './VisitPane.svelte';
   import { controls, fromTouchpad } from '../controls.svelte';
   import { hue } from '../profile.svelte';
-  import { loadTools, saveTools } from '../tools';
+  import { colorOf, equip, hasSettings, isPaint, kit, saveKit, setColor, used, type Paint } from '../tools.svelte';
   import { session } from '../world/session.svelte';
 
   type Pane = 'visit' | 'config' | 'layers' | 'object' | 'permission';
@@ -24,7 +26,7 @@
   const view = new WorldView(), editor = new WorldEditor(session.store, view);
   editor.may = (object) => session.may(object);
   editor.onops = (ops) => session.edit(ops);
-  editor.setTools({ color: INK, ...loadTools(), tool: 'select' });
+  editor.setTools({ tool: 'select' }); equip(editor, 'brush');
   let canvas = $state<HTMLCanvasElement>(), stage = $state<HTMLDivElement>(), renderer = $state.raw<WorldRenderer>();
   /** Counts changes of tools, history and the open object. */
   let tick = $state(0), pane = $state<Pane>(), chatting = $state(false), viewing = $state(false), hover = $state<string>(), grid = $state(true), notice = $state(''), ink = $state('#333');
@@ -33,7 +35,7 @@
   const editable = $derived(read(tick, session.version, session.role, session.status, session.may(editor.active)));
   const geometry = $derived(read(session.version, session.store.root.geometry));
   const canUndo = $derived(read(tick, editor.canUndo)), canRedo = $derived(read(tick, editor.canRedo));
-  const drawing = $derived(tools.tool !== 'select');
+  const held = $derived(tools.tool), drawing = $derived(tools.tool !== 'select');
 
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
   function notify(text: string) { notice = text; clearTimeout(noticeTimer); if (text) noticeTimer = setTimeout(() => { notice = ''; }, 5000); }
@@ -73,20 +75,29 @@
   function close() { if (!editor.close()) return; const back = returns.pop(); fly(back ?? editor.poseFor(editor.active)); }
 
   // ---------------------------------------------------------------- tools
-  let before: WorldTool = 'select';
+  /** Settings of the tool in hand, over the toolbar. */
+  let menu = $state<SubKeyframeController>(), menuOpen = $state(false);
+  /** The eyedropper: which paint gets the color, and the color under the pointer while it is down. */
+  let picking = $state<{ paint: Paint; back: WorldTool; color?: string }>();
+  /** Choose a tool; the tool in hand again opens its settings, as in Notework. */
   function choose(tool: WorldTool) {
     input.interrupt(); viewing = false;
-    if (tool === 'eyedropper' && tools.tool !== 'eyedropper') before = tools.tool;
-    editor.setTools({ tool: tools.tool === tool ? 'select' : tool });
-    if (tool !== 'select' && editor.blocked === 'geometry') notify('3d worlds can only be looked at for now. switch to a 2d geometry in config to draw.');
+    const current = editor.tools.tool, { back } = picking ?? {}; picking = undefined;
+    // Pressing the eyedropper again puts it away.
+    if (current === 'eyedropper' && tool === 'eyedropper') { editor.setTools({ tool: back ?? 'select' }); return; }
+    if (tool === 'eyedropper') picking = { paint: isPaint(current) ? current : 'brush', back: current };
+    else if (tool === current && hasSettings(tool)) { void menu?.enter(); return; }
+    equip(editor, tool); editor.setTools({ tool });
+    if (editor.blocked === 'geometry') notify('3d worlds can only be looked at for now. switch to a 2d geometry in config to draw.');
   }
+  function drop() { const back = picking?.back; picking = undefined; editor.setTools({ tool: back ?? 'select' }); }
   function toggle(next: Pane) { pane = pane === next ? undefined : next; viewing = false; }
   /** Escape goes back one step at a time. */
   const escape = $derived(viewing ? 'back to the world tools' : pane ? `close ${pane}` : drawing ? `put away the ${tools.tool}` : active !== ROOT ? `leave ${activeName}` : 'exit world');
   function back() {
     if (viewing) viewing = false;
     else if (pane) pane = undefined;
-    else if (drawing) editor.setTools({ tool: 'select' });
+    else if (drawing) drop();
     else if (active !== ROOT) close();
     else exit();
   }
@@ -94,7 +105,7 @@
 
   // ---------------------------------------------------------------- pointer
   let press: { x: number; y: number; object?: string; state: 'down' | 'pan' | 'move'; lastX: number; lastY: number } | undefined, shift = false, pinch: { scale: number; x: number; y: number } | undefined;
-  function sample(x: number, y: number) { const color = renderer?.sample(x, y); if (color) editor.setTools({ color }); }
+  function sample(x: number, y: number) { const color = renderer?.sample(x, y); if (color && picking) picking.color = color; }
   const input = new InputController({
     strokeBegin(point) {
       cancelAnimationFrame(flight);
@@ -103,6 +114,7 @@
       if (tool === 'eyedropper') { sample(point.x, point.y); return; }
       if (tool === 'fill') { press = { x: point.x, y: point.y, lastX: point.x, lastY: point.y, state: 'down' }; return; }
       if (!editor.begin(point.x, point.y, point.pressure)) explain();
+      else if (isPaint(tool)) used(colorOf(tool));
     },
     strokeMove(point) {
       const { tool } = editor.tools;
@@ -116,7 +128,12 @@
     },
     strokeEnd(point) {
       const { tool } = editor.tools, was = press; press = undefined;
-      if (tool === 'eyedropper') { editor.setTools({ tool: before }); return; }
+      if (tool === 'eyedropper') {
+        const picked = picking; picking = undefined;
+        if (picked?.color) setColor(picked.paint, picked.color);
+        const next = picked && isPaint(picked.back) ? picked.back : 'brush'; equip(editor, next); editor.setTools({ tool: next });
+        return;
+      }
       if (!was) { editor.end(); return; }
       if (tool === 'fill') { fill(was.x, was.y); return; }
       if (was.state === 'move') editor.end();
@@ -125,7 +142,7 @@
         if (was.object) { const { object } = was; pane = 'object'; void rendered().then(() => { measure(); open(object); }); } else if (editor.active !== ROOT && !editor.covers(editor.active, point.x, point.y)) close();
       }
     },
-    strokeCancel() { press = undefined; editor.cancel(); },
+    strokeCancel() { press = undefined; if (picking) picking.color = undefined; editor.cancel(); },
     pan(dx, dy) { steer(() => view.pan(dx, dy)); },
     pinch(phase, scale, x, y) {
       if (phase === 'move' && pinch) { const last = pinch; steer(() => { view.pan(x - last.x, y - last.y); view.zoomBy(scale / last.scale, x, y); }); }
@@ -139,7 +156,8 @@
   function fill(x: number, y: number) {
     if (editor.blocked) { explain(); return; }
     const result = renderer && editor.fillAt(x, y, renderer.content());
-    if (result === 'open') notify('that area is not closed on the screen. close its outline, or move so all of it shows.');
+    if (result === 'filled') used(colorOf('fill'));
+    else if (result === 'open') notify('that area is not closed on the screen. close its outline, or move so all of it shows.');
     else if (result === 'nothing') notify('nothing to fill there.');
   }
   function pointer(event: PointerEvent, phase: 'down' | 'move' | 'up' | 'cancel') {
@@ -182,15 +200,28 @@
   // A camera placed for one geometry means little in another.
   let shaped = session.store.root.geometry;
   $effect(() => { const next = geometry; if (next === shaped) return; shaped = next; untrack(() => { cancelAnimationFrame(flight); returns = []; view.setGeometry(next ?? 'plane', session.store.root.radius); view.home(); renderer?.request(); }); });
-  $effect(() => { saveTools(tools); });
+  $effect(() => { const tool = held; void JSON.stringify(kit); untrack(() => equip(editor, tool)); saveKit(); });
   $effect(() => { if (pane === 'permission' && !session.role.god) pane = undefined; });
-  $effect(() => { if (!editable && tools.tool !== 'select') editor.setTools({ tool: 'select' }); });
+  $effect(() => { if (!editable && tools.tool !== 'select') { void menu?.exit(); picking = undefined; editor.setTools({ tool: 'select' }); } });
   $effect(() => { if (session.pinged) notify(`${session.pinged.name} pinged you: ${session.pinged.text}`); });
   const cursor = $derived(tools.tool !== 'select' ? 'crosshair' : hover ? 'pointer' : 'grab');
 </script>
 
-{#snippet tool(rank: number, name: WorldTool, icon: 'brush' | 'highlighter' | 'line' | 'eraser' | 'fill' | 'rectangle' | 'eyedropper')}
-  <Control priority={rank} onclick={() => choose(name)} aria-pressed={tools.tool === name} aria-label={name}><ToolIcon name={icon} color={tools.color === INK ? ink : tools.color} /></Control>
+{#snippet tool(rank: number, name: WorldTool, label: string = name)}
+  <Control priority={rank} glide onclick={() => choose(name)} aria-pressed={tools.tool === name} aria-label={label} title={hasSettings(name) ? `${label} · choose again for settings` : `${label} · touch the world, then lift to take that color`}>
+    {#if name === 'brush'}<SlotIcon color={colorOf('brush') === INK ? ink : colorOf('brush')} />
+    {:else if name === 'eyedropper'}<EyedropperIcon color={picking?.color} />
+    {:else}<ToolIcon name={name === 'shape' ? kit.shape : name as 'line'} />{/if}</Control>
+{/snippet}
+{#snippet history()}
+  <HoldLayer keys="mod">
+    {#snippet children(held)}
+      <section class="sheet" class:held aria-label="shortcuts" aria-hidden={!held}>
+        <StaticButton keys="z" on_close={() => editor.undo()}>undo</StaticButton>
+        <HoldLayer keys="shift"><StaticButton keys="z" on_close={() => editor.redo()}>redo</StaticButton></HoldLayer>
+      </section>
+    {/snippet}
+  </HoldLayer>
 {/snippet}
 
 <Movement travel={(right, down, forward) => steer(() => view.travel(right, down, forward))} />
@@ -216,7 +247,7 @@
         {#if session.role.god && session.status === 'live'}<Control priority={-26} onclick={() => toggle('permission')} aria-pressed={pane === 'permission'}>permission{session.requests.length ? ` (${session.requests.length})` : ''}</Control>{/if}
         {#if editable}
           <span class="gap" aria-hidden="true"></span>
-          {@render tool(-20, 'brush', 'brush')}{@render tool(-19, 'highlighter', 'highlighter')}{@render tool(-18, 'eraser', 'eraser')}{@render tool(-17, 'line', 'line')}{@render tool(-16, 'shape', 'rectangle')}{@render tool(-15, 'fill', 'fill')}{@render tool(-14, 'eyedropper', 'eyedropper')}
+          {@render tool(-20, 'brush')}{@render tool(-19, 'highlighter')}{@render tool(-18, 'eraser')}{@render tool(-17, 'line')}{@render tool(-16, 'shape', `shape (${kit.shape})`)}{@render tool(-15, 'fill')}{@render tool(-14, 'eyedropper')}
           <Control priority={-12} disabled={!canUndo} onclick={() => editor.undo()} aria-label="undo"><ToolIcon name="undo" /></Control>
           <Control priority={-11} disabled={!canRedo} onclick={() => editor.redo()} aria-label="redo"><ToolIcon name="redo" /></Control>
         {/if}
@@ -224,7 +255,10 @@
       <span class="spacer"></span>
       <Control priority={-21} onclick={settings} aria-label="settings"><ToolIcon name="settings" /></Control>
     </div>
-    {#if drawing && !viewing}<DrawStream {editor} {tools} {ink} />{/if}
+    <!-- Covers the toolbar, so the drawing does not move when it opens. Drawing goes on underneath. -->
+    <SubKeyframe presentation="inline" label={`${tools.tool} settings`} showTrigger={false} enterTrigger={null} bind:this={menu} bind:open={menuOpen} class="drawing-menu" closeOnOutside={false}>
+      {#snippet children()}<ToolSettings tool={tools.tool} {ink} />{@render history()}{/snippet}
+    </SubKeyframe>
   </div>
 
   <!-- Everything the pointer does here has a tool, a key or a button in the object pane. -->
@@ -243,14 +277,7 @@
       {#if session.status === 'closed'}
         <div class="closed"><p>{session.error}</p><div class="row"><Control onclick={() => visit()}>go to my world</Control></div></div>
       {/if}
-      <HoldLayer keys="mod">
-        {#snippet children(held)}
-          <section class="sheet" class:held aria-label="shortcuts" aria-hidden={!held}>
-            <StaticButton keys="z" on_close={() => editor.undo()}>undo</StaticButton>
-            <HoldLayer keys="shift"><StaticButton keys="z" on_close={() => editor.redo()}>redo</StaticButton></HoldLayer>
-          </section>
-        {/snippet}
-      </HoldLayer>
+      {@render history()}
       {#if keypath_visibility.visible && editable}<span class="hint muted">hold {format_shortcut('mod', $input_platform)} for shortcuts</span>{/if}
     </div>
     {#if pane && pane !== 'object'}
@@ -268,7 +295,7 @@
   .status { position: absolute; z-index: 5; top: 8px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 80%; pointer-events: none; font-size: var(--tool-font-size); line-height: 1.4; text-align: center; }
   .status span { padding: 2px 12px; border-radius: 10px; background: color-mix(in srgb, var(--background) 88%, transparent); }
   .closed { position: absolute; inset: 0; z-index: 2; display: grid; place-content: center; justify-items: center; background: color-mix(in srgb, var(--background) 85%, transparent); }
-  .sheet { position: absolute; z-index: 6; top: 8px; right: 8px; display: flex; flex-direction: column; padding: 8px 14px; border: 1px solid var(--tertiary); border-radius: 10px; background: var(--background); visibility: hidden; }
+  .sheet { position: fixed; z-index: 20; bottom: 40px; right: 10px; display: flex; flex-direction: column; padding: 8px 14px; border: 1px solid var(--tertiary); border-radius: 10px; background: var(--background); visibility: hidden; }
   .sheet.held { visibility: visible; }
   .hint { position: absolute; right: 10px; bottom: 6px; font-size: calc(var(--tool-font-size) * .8); pointer-events: none; }
   @media (max-width: 700px) { .hint { display: none; } }

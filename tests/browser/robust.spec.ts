@@ -16,7 +16,7 @@ test('edits made while disconnected arrive after reconnecting, in both direction
 test('the world around an open object is a quarter opaque', async ({ browser }) => {
   const page = await (await browser.newContext()).newPage(); await page.goto('/#world'); await expect.poll(() => page.evaluate(() => (window as any).frame?.session.status)).toBe('live');
   const before = await page.evaluate(async () => {
-    const { editor, view, renderer } = (window as any).frame; editor.setTools({ tool: 'brush', color: '#000000', size: 60, pressure: false }); await new Promise((done) => setTimeout(done, 200));
+    const { editor, view, renderer } = (window as any).frame; editor.setTools({ tool: 'brush' }); await new Promise((done) => setTimeout(done, 200)); editor.setTools({ color: '#000000', size: 60, pressure: false });
     editor.begin(300, 300, 1); editor.move(600, 300, 1); editor.end(); renderer.request(); await new Promise((done) => setTimeout(done, 200));
     const color = renderer.sample(450, 300); const id = editor.addObject('box', 450, 500); editor.open(id); renderer.request(); await new Promise((done) => setTimeout(done, 200));
     return [color, renderer.sample(450, 300)];

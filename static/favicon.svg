@@ -1,1 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="5" fill="#3a86ff"/><rect x="4.5" y="4.5" width="15" height="15" fill="none" stroke="#fff" stroke-width="1.8" stroke-dasharray="3 2"/><rect x="9" y="9" width="6" height="6" fill="#fff"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4096 4096"><style>.f{fill:#000}.s{stroke:#000}@media (prefers-color-scheme:dark){.f{fill:#fff}.s{stroke:#fff}}</style><g transform="translate(-1.03369,1.4909463)">
+      <path style="fill:none;fill-opacity:1;fill-rule:nonzero;stroke-width:16;stroke-linecap:round;stroke-linejoin:round" d="M 2048.0001,13.816895 4082.1831,2048.0001 2047.9999,4082.1831 13.816895,2047.9999 Z" transform="translate(1.03369,-1.4909463)" class="s" />
+      <path style="fill:none;fill-opacity:1;fill-rule:nonzero;stroke-width:16;stroke-linecap:round;stroke-linejoin:round" d="m 3486.3847,609.61535 -1e-4,2876.76935 -2876.76929,-1e-4 4e-5,-2876.76929 z" transform="translate(1.03369,-1.4909463)" class="s" />
+      <path style="fill:none;fill-opacity:1;fill-rule:nonzero;stroke-width:16;stroke-linecap:round;stroke-linejoin:round" d="M 2048.0001,13.816895 3486.3847,609.61537 4082.1831,2048.0001 3486.3846,3486.3847 2047.9999,4082.1831 609.61529,3486.3846 13.816895,2047.9999 609.61537,609.61529 Z" transform="translate(1.03369,-1.4909463)" class="s" />
+      <circle style="fill:none;fill-opacity:1;fill-rule:nonzero;stroke-width:16;stroke-linecap:round;stroke-linejoin:round" cx="2767.1924" cy="2048" r="719.19238" transform="translate(1.03369,-1.4909463)" class="s" />
+      <circle style="fill:none;fill-opacity:1;fill-rule:nonzero;stroke-width:16;stroke-linecap:round;stroke-linejoin:round" cx="2048" cy="1328.8076" r="719.19238" transform="translate(1.03369,-1.4909463)" class="s" />
+      <circle style="fill:none;fill-opacity:1;fill-rule:nonzero;stroke-width:16;stroke-linecap:round;stroke-linejoin:round" cx="2048" cy="2767.1924" r="719.19238" transform="translate(1.03369,-1.4909463)" class="s" />
+      <circle style="fill:none;fill-opacity:1;fill-rule:nonzero;stroke-width:16;stroke-linecap:round;stroke-linejoin:round" cx="1328.8076" cy="2048" r="719.19238" transform="translate(1.03369,-1.4909463)" class="s" />
+      <circle style="fill:none;fill-opacity:1;fill-rule:nonzero;stroke-width:16;stroke-linecap:round;stroke-linejoin:round" cx="2556.5459" cy="1539.4542" r="719.19238" transform="translate(1.03369,-1.4909463)" class="s" />
+      <circle style="fill:none;fill-opacity:1;fill-rule:nonzero;stroke-width:16;stroke-linecap:round;stroke-linejoin:round" cx="2556.5457" cy="2556.5459" r="719.19238" transform="translate(1.03369,-1.4909463)" class="s" />
+      <circle style="fill:none;fill-opacity:1;fill-rule:nonzero;stroke-width:16;stroke-linecap:round;stroke-linejoin:round" cx="1539.4542" cy="2556.5457" r="719.19238" transform="translate(1.03369,-1.4909463)" class="s" />
+      <circle style="fill:none;fill-opacity:1;fill-rule:nonzero;stroke-width:16;stroke-linecap:round;stroke-linejoin:round" cx="1539.4542" cy="1539.4542" r="719.19238" transform="translate(1.03369,-1.4909463)" class="s" />
+    </g>
+    <g transform="translate(-1.03369,1.4909463)">
+      <path style="fill-opacity:0.148936;fill-rule:nonzero;stroke:none" d="M 2048.0001,13.816895 4082.1831,2048.0001 2047.9999,4082.1831 13.816895,2047.9999 Z" transform="translate(1.03369,-1.4909463)" class="f" />
+      <path style="fill-opacity:0.148936;fill-rule:nonzero;stroke:none" d="m 3486.3847,609.61535 -1e-4,2876.76935 -2876.76929,-1e-4 4e-5,-2876.76929 z" transform="translate(1.03369,-1.4909463)" class="f" />
+      <path style="fill-opacity:0.148936;fill-rule:nonzero;stroke:none" d="M 2048.0001,13.816895 3486.3847,609.61537 4082.1831,2048.0001 3486.3846,3486.3847 2047.9999,4082.1831 609.61529,3486.3846 13.816895,2047.9999 609.61537,609.61529 Z" transform="translate(1.03369,-1.4909463)" class="f" />
+      <g transform="translate(1.03369,-1.4909463)">
+        <path style="fill-opacity:0.148936;fill-rule:nonzero;stroke:none" d="M 2048,2048 C 3065.0916,1030.9085 3065.0916,1030.9085 3065.0916,1030.9085" class="f" />
+        <path style="fill-opacity:0.148936;fill-rule:nonzero;stroke:none" d="M 2048,2048 3065.0915,3065.0916" class="f" />
+        <path style="fill-opacity:0.148936;fill-rule:nonzero;stroke:none" d="M 2048,2048 1030.9085,3065.0915" class="f" />
+        <path style="fill-opacity:0.148936;fill-rule:nonzero;stroke:none" d="M 2048,2048 1030.9085,1030.9085" class="f" />
+      </g>
+      <circle style="fill-opacity:0.148936;fill-rule:nonzero;stroke:none" cx="2767.1924" cy="2048" r="719.19238" transform="translate(1.03369,-1.4909463)" class="f" />
+      <circle style="fill-opacity:0.148936;fill-rule:nonzero;stroke:none" cx="2048" cy="1328.8076" r="719.19238" transform="translate(1.03369,-1.4909463)" class="f" />
+      <ellipse style="fill-opacity:0.148936;fill-rule:nonzero;stroke:none" cx="2048" cy="2767.1924" transform="translate(1.03369,-1.4909463)" rx="719.19202" ry="719.19238" class="f" />
+      <circle style="fill-opacity:0.148936;fill-rule:nonzero;stroke:none" cx="1328.8076" cy="2048" r="719.19238" transform="translate(1.03369,-1.4909463)" class="f" />
+      <circle style="fill-opacity:0.148936;fill-rule:nonzero;stroke:none" cx="2556.5459" cy="1539.4542" r="719.19238" transform="translate(1.03369,-1.4909463)" class="f" />
+      <ellipse style="fill-opacity:0.148936;fill-rule:nonzero;stroke:none" cx="2556.5457" cy="2556.5459" transform="translate(1.03369,-1.4909463)" rx="719.19202" ry="719.19238" class="f" />
+      <circle style="fill-opacity:0.148936;fill-rule:nonzero;stroke:none" cx="1539.4542" cy="2556.5457" r="719.19238" transform="translate(1.03369,-1.4909463)" class="f" />
+      <circle style="fill-opacity:0.148936;fill-rule:nonzero;stroke:none" cx="1539.4542" cy="1539.4542" r="719.19238" transform="translate(1.03369,-1.4909463)" class="f" />
+    </g>
+  </svg>

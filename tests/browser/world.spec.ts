@@ -23,6 +23,12 @@ async function drag(page: Page, from: [number, number], to: [number, number], op
   await page.mouse.move(x + from[0], y + from[1]); await page.mouse.down(options);
   await page.mouse.move(x + (from[0] + to[0]) / 2, y + (from[1] + to[1]) / 2, { steps: 5 }); await page.mouse.move(x + to[0], y + to[1], { steps: 5 }); await page.mouse.up(options);
 }
+/** Choose a tool, choose it again for its settings, set some and go back to the toolbar. */
+async function setting(page: Page, tool: string | RegExp, ...settings: RegExp[]) {
+  await button(page, tool).click(); await button(page, tool).click();
+  for (const name of settings) await button(page, name).click();
+  await page.keyboard.press('Escape'); await expect(button(page, 'config')).toBeEnabled();
+}
 async function click(page: Page, dx: number, dy: number) {
   await page.mouse.click(MIDDLE.x + dx, MIDDLE.y + dy);
 }
@@ -53,12 +59,13 @@ test('moving: held keys speed up, combine, and can be remapped', async ({ browse
 test('drawing: brush, shape, fill, eyedropper, eraser, undo and saving', async ({ browser }) => {
   const { page, errors } = await person(browser);
   await button(page, 'brush').click(); await drag(page, [-300, -100], [-200, 0]); expect(await count(page, 'stroke')).toBe(1);
-  await button(page, 'shape').click(); await button(page, '#e03131').click(); await drag(page, [-50, -50], [150, 100]); expect(await count(page, 'stroke')).toBe(2);
-  await button(page, '#1c7ed6').click(); await button(page, 'fill').click(); await click(page, 50, 20); expect(await count(page, 'stroke')).toBe(3);
+  await setting(page, /^shape/, /^palette slot 2/); await drag(page, [-50, -50], [150, 100]); expect(await count(page, 'stroke')).toBe(2);
+  await button(page, 'fill').click(); await click(page, 50, 20); expect(await count(page, 'stroke')).toBe(3);
   await page.waitForTimeout(100); await shot(page, 'drawing');
   await click(page, 420, 200); await expect(page.getByText('that area is not closed')).toBeVisible();
   await button(page, 'eyedropper').click(); await click(page, 50, 20);
-  expect((await page.evaluate(() => (window as any).frame.editor.tools)).color).toBe('#1c7ed6');
+  // The color goes to the paint that was in hand, which is in hand again.
+  expect(await page.evaluate(() => { const { tool, color } = (window as any).frame.editor.tools; return { tool, color }; })).toEqual({ tool: 'fill', color: '#1971c2' });
   await button(page, 'undo').click(); expect(await count(page, 'stroke')).toBe(2);
   await page.keyboard.press('Meta+z'); expect(await count(page, 'stroke')).toBe(1);
   await page.keyboard.press('Meta+Shift+z'); expect(await count(page, 'stroke')).toBe(2);
@@ -69,6 +76,25 @@ test('drawing: brush, shape, fill, eyedropper, eraser, undo and saving', async (
   await page.locator('input[type=file]').setInputFiles({ name: 'mine.world', mimeType: 'text/plain', buffer: (await import('node:fs')).readFileSync(path) });
   await button(page, 'replace').click(); await expect.poll(() => count(page, 'stroke')).toBe(1);
   await page.waitForTimeout(300); await page.reload(); await live(page); expect(await count(page, 'stroke')).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('tools: chosen again, a tool shows its settings in place of the toolbar', async ({ browser }) => {
+  const { page, errors } = await person(browser), stage = () => page.locator('.surface').boundingBox(), size = page.getByRole('slider', { name: 'brush size' }), before = await stage();
+  await button(page, 'brush').click(); await expect(size).toHaveCount(0); expect(await stage()).toEqual(before);
+  await button(page, 'brush').click(); await expect(size).toBeVisible(); expect(await stage()).toEqual(before); await shot(page, 'brush-settings');
+  const bar = (await page.locator('.drawing-tools').boundingBox())!, panel = (await page.locator('.drawing-menu .subkeyframe-panel').first().boundingBox())!;
+  expect(panel.y).toBeLessThanOrEqual(bar.y); expect(panel.width).toBeGreaterThanOrEqual(bar.width); expect(panel.y + panel.height).toBeGreaterThanOrEqual(bar.y + bar.height);
+  // Drawing goes on with the settings open, and undo still works.
+  await button(page, /^palette slot 5/).click(); await drag(page, [-100, 60], [100, 160]); expect(await count(page, 'stroke')).toBe(1); await expect(size).toBeVisible();
+  await page.keyboard.press('Meta+z'); expect(await count(page, 'stroke')).toBe(0);
+  await page.locator('.drawing-menu .subkeyframe-back-top').click(); await expect(size).toHaveCount(0);
+  // Each tool keeps its own settings; Escape puts the tool away.
+  const color = () => page.evaluate(() => (window as any).frame.editor.tools.color);
+  await button(page, 'line').click(); await expect.poll(color).toBe('currentColor'); await button(page, 'brush').click(); await expect.poll(color).toBe('#2f9e44');
+  await button(page, 'eraser').click(); await button(page, 'eraser').click(); await expect(page.getByRole('slider', { name: 'eraser size' })).toBeVisible(); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  await expect(button(page, 'eraser')).toHaveAttribute('aria-pressed', 'false');
+  await page.reload(); await live(page); await button(page, 'brush').click(); await expect.poll(color).toBe('#2f9e44');
   expect(errors).toEqual([]);
 });
 
@@ -119,7 +145,7 @@ test('geometries: sphere can be drawn on, space can be walked', async ({ browser
   const { page, errors } = await person(browser);
   // Something standing in the world: an object with a drawing in it.
   await button(page, 'object').click(); await button(page, 'add object').click(); await button(page, 'object 1').click(); await settled(page);
-  await button(page, 'shape').click(); await button(page, /^filled/).click(); await button(page, '#2f9e44').click(); await drag(page, [-60, -60], [160, 160]);
+  await setting(page, /^shape/, /^filled/, /^palette slot 5/); await drag(page, [-60, -60], [160, 160]);
   for (let i = 0; i < 3; i++) await page.keyboard.press('Escape');
   await settled(page); await button(page, 'config').click(); await button(page, '2d sphere').click(); await button(page, 'config').click();
   await button(page, 'brush').click(); await drag(page, [-150, -80], [100, 60]); expect(await count(page, 'stroke')).toBe(2);

@@ -32,6 +32,7 @@ Keyflow and visual.editor are pinned to commits in `package.json` and, by the sa
 | forward and back | `q` and `e`, or the wheel. In 2d this zooms |
 | go into an object | click it. Escape goes back out |
 | move an object | drag it |
+| draw | pick a tool. Pick it again for its settings, in place of the toolbar. Escape goes back, then puts it away |
 | chat | the chat tool. Enter sends, Escape closes, `@name` pings |
 | dice | `/d20`, `/2d6+3`, `/r4.0`, `/r4.1`, `/r6.0`, `/r8.0`, `/r100`. The server rolls |
 
