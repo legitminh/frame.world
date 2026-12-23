@@ -114,6 +114,13 @@ test('brushes: four, each with its own color, size and opacity', async ({ browse
   // From another tool, a brush comes back to hand without opening anything.
   await button(page, 'line').click(); await brush(3).click(); await expect(size).toHaveCount(0); await expect.poll(held).toBe('brush #1971c2 6'); await page.waitForTimeout(200); await shot(page, 'brushes');
   await page.reload(); await live(page); await expect(brush(2).locator('circle')).toHaveAttribute('fill', '#6741d9'); await brush(2).click(); await expect.poll(held).toBe('brush #6741d9 90');
+  // Each has its own type too, which brings its size and opacity.
+  const type = () => page.evaluate(() => { const { brush, size, opacity } = (window as any).frame.editor.tools; return [brush.name, size, opacity].join(' '); });
+  await brush(4).click(); await expect.poll(type).toBe('b) Basic-6 Details 6 1'); await brush(4).click(); await button(page, 'all brush types').click(); await button(page, /Airbrush Soft/).click();
+  await expect.poll(type).toBe('f) Airbrush Soft 80 1'); await page.waitForTimeout(300); await shot(page, 'brush-types'); await page.keyboard.press('Escape'); await expect(size).toHaveCount(0); await expect(brush(4)).toHaveAttribute('aria-pressed', 'true'); await expect.poll(type).toBe('f) Airbrush Soft 80 1'); await drag(page, [-300, 100], [-100, 200]);
+  expect(await page.evaluate(() => (window as any).frame.session.store.all().findLast((record: any) => record.kind === 'stroke').tip)).toMatchObject({ hardness: 0, flow: .08, flowPressure: true });
+  await brush(1).click(); await expect.poll(type).toBe('b) Basic-6 Details 6 1'); await page.waitForTimeout(300); await page.reload(); await live(page); await brush(4).click(); await expect.poll(type).toBe('f) Airbrush Soft 80 1');
+  expect(await page.evaluate(() => (window as any).frame.session.store.all().filter((record: any) => record.tip).length)).toBe(1);
   // Settings from before there were four: the only brush becomes the first.
   await page.evaluate(() => localStorage.setItem('frame.world:kit', JSON.stringify({ paints: { brush: { size: 40, opacity: .5, slot: 2 }, highlighter: { size: 24, opacity: .4, slot: 3 } } })));
   await page.evaluate(() => { const { setItem } = Storage.prototype; Storage.prototype.setItem = function (key, value) { if (key !== 'frame.world:kit') setItem.call(this, key, value); }; });

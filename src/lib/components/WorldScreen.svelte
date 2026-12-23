@@ -2,7 +2,7 @@
   /** The world view: the toolbar, the canvas, movement and the panes. */
   import { onMount, tick as rendered, untrack } from 'svelte';
   import { format_shortcut, HoldLayer, Icon, input_platform, keypath_visibility, state_theme, StaticButton, SubKeyframe, type SubKeyframeController } from '@legitminh/keyflow';
-  import { betweenPoses, DRAWING_TOOLS, fromPointerEvents, INK, InputController, ROOT, WorldEditor, WorldRenderer, WorldView, type Pose, type WorldTool } from 'visual.editor';
+  import { betweenPoses, DRAWING_TOOLS, fromPointerEvents, INK, InputController, ROOT, tipLevels, WorldEditor, WorldRenderer, WorldView, type Pose, type WorldTool } from 'visual.editor';
   import Control from '../sketch/Control.svelte';
   import SlotIcon from '../sketch/SlotIcon.svelte';
   import ToolIcon from '../sketch/ToolIcon.svelte';
@@ -181,7 +181,8 @@
         const next = picked && isPaint(picked.back) ? picked.back : 'brush'; equip(editor, next); editor.setTools({ tool: next });
         return;
       }
-      if (!was) { editor.end(); return; }
+      // Smoothing trails behind the pointer; the stroke still ends where it was lifted.
+      if (!was) { if (tool === 'brush') editor.move(point.x, point.y, point.pressure); editor.end(); return; }
       if (tool === 'fill') { fill(was.x, was.y); return; }
       if (was.state === 'move') editor.end();
       else if (was.state === 'down') {
@@ -212,7 +213,7 @@
   function pointer(event: PointerEvent, phase: 'down' | 'move' | 'up' | 'cancel') {
     if (!stage) return;
     if (phase === 'down') { tapped = undefined; event.preventDefault(); stage.setPointerCapture(event.pointerId); }
-    input.options.penOnly = controls.penOnly && DRAWING_TOOLS.includes(editor.tools.tool);
+    input.options.penOnly = controls.penOnly && DRAWING_TOOLS.includes(editor.tools.tool); input.options.smoothing = editor.tools.tool === 'brush' ? editor.tools.brush.smoothing : 0;
     const rect = stage.getBoundingClientRect();
     for (const point of fromPointerEvents(event, rect, phase)) input.handle(point);
     if (phase === 'move' && !event.buttons) hover = editor.tools.tool === 'select' ? editor.objectAt(event.clientX - rect.left, event.clientY - rect.top)?.id : undefined;
@@ -240,7 +241,7 @@
     // Tell others where this person is, when it changes.
     let told = '';
     const tell = setInterval(() => { if (session.players.length < 2 || session.status !== 'live') { told = ''; return; } const { x, y } = view.pose, key = `${x},${y},${session.players.length}`; if (key !== told) { told = key; session.place(x, y); } }, 100);
-    if (import.meta.env.DEV) Object.assign(window, { frame: { session, editor, view, renderer } });
+    if (import.meta.env.DEV) Object.assign(window, { frame: { session, editor, view, renderer, tipLevels } });
     return () => { clearInterval(tell); clearTimeout(noticeTimer); cancelAnimationFrame(flight); sizes.disconnect(); stage?.removeEventListener('wheel', wheel); off(); editor.cancel(); session.onreplaced = undefined; renderer?.destroy(); };
   });
   $effect(() => { void state_theme.theme_id; const target = renderer; void rendered().then(() => requestAnimationFrame(() => { const style = getComputedStyle(canvas ?? document.body); ink = style.color; target?.setOptions({ page: style.backgroundColor, ink: style.color }); })); });

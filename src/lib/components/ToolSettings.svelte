@@ -1,10 +1,11 @@
 <script lang="ts">
   import { HorizontalSlider, NumberBox } from '@legitminh/keyflow';
   import { INK, SHAPE_KINDS, type WorldTool } from 'visual.editor';
+  import BrushTypes from '../sketch/BrushTypes.svelte';
   import ColorPalette from '../sketch/ColorPalette.svelte';
   import Control from '../sketch/Control.svelte';
   import ToolIcon from '../sketch/ToolIcon.svelte';
-  import { isPaint, kit, setColor, settingsOf, type Paint } from '../tools.svelte';
+  import { BRUSH_TYPES, brushInUse, isPaint, kit, setBrushType, setColor, settingsOf, type Paint } from '../tools.svelte';
 
   /** The settings of one tool, laid out as in Notework: size and opacity, then palette and recent, then the color setter. */
   let { tool, ink }: { tool: WorldTool; ink: string } = $props();
@@ -23,10 +24,11 @@
   {/if}
   {#if kind !== 'fill'}{@render setter('size', () => settingsOf(kind).size, (size) => { settingsOf(kind).size = size; }, 300, 40)}{/if}
   {@render setter('opacity', () => Math.round(settingsOf(kind).opacity * 100), (value) => { settingsOf(kind).opacity = value / 100; }, 100, 50, '%')}
-  {#if kind === 'brush'}<Control onclick={() => { kit.pressure = !kit.pressure; }} aria-pressed={kit.pressure}>pen pressure{kit.pressure ? ' ✓' : ''}</Control>{/if}
+  {#if kind === 'brush' && (brushInUse().sizePressure || brushInUse().opacityPressure || brushInUse().flowPressure)}<Control onclick={() => { kit.pressure = !kit.pressure; }} aria-pressed={kit.pressure}>pen pressure{kit.pressure ? ' ✓' : ''}</Control>{/if}
   <span class="stream-break" aria-hidden="true"></span>
   <ColorPalette glide palette={kit.palette} selected={settingsOf(kind).slot} recent={kit.recent} ink={INK} inkPreview={ink}
     onselect={(slot) => { settingsOf(kind).slot = slot; }} onset={(color) => setColor(kind, color)} />
+  {#if kind === 'brush'}<span class="stream-break" aria-hidden="true"></span><BrushTypes kind="brush" types={BRUSH_TYPES} current={kit.brushes[kit.brush].type} onchoose={setBrushType} />{/if}
 {/snippet}
 
 <div class="tool-stream">

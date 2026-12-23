@@ -38,3 +38,47 @@ test('a large drawing stays quick', async ({ browser }) => {
   });
   console.log(JSON.stringify(result)); expect(result.near.median).toBeLessThan(40);
 });
+
+test('every brush type draws, stays quick, and fits every geometry', async ({ browser }) => {
+  const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage(), errors: string[] = []; page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/#world'); await expect.poll(() => page.evaluate(() => (window as any).frame?.session.status)).toBe('live');
+  const wait = () => page.waitForTimeout(150), shot = async (name: string) => { await wait(); if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); };
+  const result = await page.evaluate(async () => {
+    const { editor, renderer } = (window as any).frame, { BRUSH_TYPES } = await import(/* @vite-ignore */ '/src/lib/tools.svelte.ts' as string), frame = () => new Promise(requestAnimationFrame), times: Record<string, number> = {}, colors: Record<string, string> = {};
+    editor.setTools({ tool: 'brush', color: '#1971c2' });
+    for (const [index, { reference, brush }] of BRUSH_TYPES.entries()) {
+      const x = 60 + (index % 2) * 620, y = 120 + Math.floor(index / 2) * 95; editor.setTools({ brush, size: Math.min(brush.size, 60), opacity: brush.opacity });
+      editor.begin(x, y, 0); const spent: number[] = [];
+      for (let i = 1; i <= 240; i++) { editor.move(x + i * 2.2, y + Math.sin(i / 25) * 25, Math.sin(i / 240 * Math.PI)); if (i % 8 === 0) { const start = performance.now(); renderer.render(); spent.push(performance.now() - start); } }
+      times[reference] = Math.max(...spent); editor.end(); renderer.request(); await frame(); await frame(); colors[reference] = renderer.sample(x + 264, y + Math.sin(120 / 25) * 25);
+    }
+    return { times, colors };
+  });
+  console.log(JSON.stringify(result.times, (_, value) => typeof value === 'number' ? Math.round(value * 10) / 10 : value));
+  for (const [name, color] of Object.entries(result.colors)) expect(color, name).not.toBe('#ffffff');
+  for (const [name, time] of Object.entries(result.times)) expect(time, name).toBeLessThan(30);
+  await shot('types');
+  // The darkest part of an even stroke has the color its coverage and opacity give, however many outlines it takes.
+  const shades = await page.evaluate(async () => {
+    const { session, editor, view, renderer } = (window as any).frame, { BRUSH_TYPES } = await import(/* @vite-ignore */ '/src/lib/tools.svelte.ts' as string), { tipLevels } = (window as any).frame, out: [string, number, number, number][] = [];
+    renderer.setOptions({ grid: false }); view.pan(0, 3000);
+    for (const { reference, brush } of BRUSH_TYPES) for (const opacity of [1, .35, .1]) {
+      editor.setTools({ tool: 'brush', brush, size: 50, opacity, color: '#000000' }); editor.begin(300, 400, 1); editor.move(700, 400, 1); editor.end(); renderer.render();
+      const stroke = session.store.all().findLast((record: any) => record.kind === 'stroke'), coverage = stroke.tip ? tipLevels(stroke.tip, 1, [[0, 0, 25, 1, 400, 0, 25, 1]], 64).at(-1).coverage : 1;
+      out.push([reference, opacity, parseInt(renderer.sample(500, 400).slice(1, 3), 16), 255 * (1 - coverage * opacity)]); editor.undo();
+    }
+    renderer.setOptions({ grid: true }); view.pan(0, -3000); return out;
+  });
+  for (const [name, opacity, shade, expected] of shades) expect(Math.abs(shade - expected), `${name} at ${opacity}: ${shade} for ${expected}`).toBeLessThan(10);
+  const speed = await page.evaluate(async () => {
+    const { session, view, renderer } = (window as any).frame, samples = session.store.all().filter((record: any) => record.tip), ops = [];
+    for (let i = 0; i < 2000; i++) ops.push({ put: { ...samples[i % samples.length], id: `t${i}`, order: 100 + i, x: (i % 50) * 9 - 225, y: Math.floor(i / 50) * 4 - 80 } });
+    session.store.apply(ops);
+    const frames = async (move: () => void) => { const times: number[] = []; let last = performance.now(); for (let i = 0; i < 30; i++) { move(); renderer.request(); await new Promise(requestAnimationFrame); const now = performance.now(); times.push(now - last); last = now; } times.sort((a, b) => a - b); return { median: Math.round(times[15]), worst: Math.round(times[29]) }; };
+    const near = await frames(() => view.pan(7, 3)); view.home(); view.zoomBy(0.03, 640, 400); const far = await frames(() => view.pan(3, 1));
+    session.store.apply(ops.map(({ put }: any) => ({ del: put.id }))); view.home(); return { near, far };
+  });
+  console.log('2000 strokes with tips', JSON.stringify(speed));
+  for (const geometry of ['sphere', 'space']) { await page.evaluate((geometry) => { const { session, renderer } = (window as any).frame; session.store.apply([{ put: { ...session.store.root, geometry } }]); renderer.request(); }, geometry); await shot(`types-${geometry}`); }
+  expect(errors).toEqual([]);
+});

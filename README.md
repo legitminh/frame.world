@@ -37,6 +37,7 @@ Keyflow and visual.editor are pinned to commits in `package.json` and, by the sa
 | snap to the grid | on by default for moved objects, lines and shapes. Tap shift or click the magnet to switch it; hold shift for the opposite until you let go |
 | change an object's parent | select it, then move out or move into in the object pane, which lists what is directly in the open object |
 | draw | pick a tool. Pick it again for its settings, in place of the toolbar. Escape goes back, then puts it away |
+| brushes | the four circles. Each has its own color, size, opacity and type (pencil, ink, marker, airbrush and others), the same types as Notework's |
 | chat | click the chat line in the toolbar, which shows the latest messages. Enter sends, up and down bring back what you sent before, Escape closes, `@name` pings |
 | dice | `/d20`, `/2d6+3`, `/r4.0`, `/r4.1`, `/r6.0`, `/r8.0`, `/r100`. The server rolls; the numbers flicker for a second before they settle |
 
