@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { roll, rollText, secureIndex, SPECIAL_DICE } from '../src/lib/world/dice';
+import { reroll, roll, rollText, secureIndex, SPECIAL_DICE } from '../src/lib/world/dice';
 
 test('common and special dice, counts and bonuses', () => {
   const last = (count: number) => count - 1;
@@ -18,3 +18,11 @@ test('special dice have a mean of 1 and the stated variance', () => {
   }
 });
 test('every face comes up', () => { const seen = new Set<number>(); for (let i = 0; i < 2000; i++) seen.add(secureIndex(20)); assert.equal(seen.size, 20); });
+
+test('a tumbling roll shows results its dice could have', () => {
+  const seen = new Set<string>();
+  for (let i = 0; i < 300; i++) { const text = reroll('rolled 2d6-1: 3 + 4 - 1 = 6'), match = /^rolled 2d6-1: ([1-6]) \+ ([1-6]) - 1 = (\d+)$/.exec(text); assert.ok(match, text); assert.equal(Number(match[1]) + Number(match[2]) - 1, Number(match[3])); seen.add(text); }
+  assert.ok(seen.size > 20);
+  for (let i = 0; i < 50; i++) assert.match(reroll('rolled r4.1: 3'), /^rolled r4\.1: (0|0\.5|3)$/);
+  assert.equal(reroll('something else'), 'something else');
+});

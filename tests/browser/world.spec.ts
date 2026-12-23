@@ -169,6 +169,23 @@ test('layers: an object is above the art of its layer and below the layers over 
   expect(errors).toEqual([]);
 });
 
+test('dice: a roll flickers for a second in both chats, then settles on the real result', async ({ browser }) => {
+  const god = await person(browser), code = await god.page.evaluate(() => (window as any).frame.session.code), guest = await person(browser, `/#world/${code}`);
+  await button(guest.page, 'chat').click(); await guest.page.waitForTimeout(300);
+  /** Every text the newest roll shows, with when it changed, until well after it settled. */
+  const watch = (page: Page, where: string) => page.evaluate((where) => new Promise<[string, number][]>((done) => {
+    const seen: [string, number][] = []; let start = 0;
+    const look = () => { const text = document.querySelector(`${where} .roll > .roll, ${where} span.roll`)?.textContent ?? ''; if (text && !start) start = performance.now(); if (text && text !== seen.at(-1)?.[0]) seen.push([text, performance.now() - start]); if (start && performance.now() - start > 1600) done(seen); else requestAnimationFrame(look); };
+    look();
+  }), where);
+  const watching = [watch(god.page, '.chat-line .item'), watch(guest.page, '.chat.full')]; await guest.page.keyboard.type('/r100'); await guest.page.keyboard.press('Enter');
+  const real = async (page: Page) => page.evaluate(() => (window as any).frame.session.chat.at(-1).text);
+  for (const [index, seen] of (await Promise.all(watching)).entries()) { const [last, at] = seen.at(-1)!; expect(seen.length).toBeGreaterThan(6); expect(at).toBeGreaterThan(700); expect(at).toBeLessThan(1300); expect(last).toBe(await real([god, guest][index].page)); }
+  // What was rolled before one arrives, or before the chat opens, is just there.
+  await god.page.reload(); await live(god.page); await expect(god.page.locator('.chat-line .item .roll')).toHaveText(await real(guest.page)); await expect(god.page.locator('.tumbling')).toHaveCount(0);
+  expect(god.errors).toEqual([]); expect(guest.errors).toEqual([]);
+});
+
 test('parents: an object goes into another and out again without moving in the world', async ({ browser }) => {
   const { page, errors } = await person(browser), list = page.getByRole('list', { name: 'objects' });
   await button(page, 'object').click(); await button(page, 'add object').click();

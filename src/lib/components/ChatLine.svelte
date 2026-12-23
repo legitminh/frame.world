@@ -1,7 +1,7 @@
 <script lang="ts">
   import Control from '../sketch/Control.svelte';
   import { hue, profile } from '../profile.svelte';
-  import { pingParts } from '../world/pings';
+  import MessageText from './MessageText.svelte';
   import { session } from '../world/session.svelte';
 
   /**
@@ -16,7 +16,7 @@
   <span class="chat-line">
     <span class="items">
       {#each latest as message (message)}
-        <span class={['item', message.kind, message.pings?.includes(profile.uid) && 'pinged']}>{#if message.kind !== 'note'}<span class="author" style:--hue={hue(message.uid)}>{message.name}</span>{/if}<span>{#each pingParts(message) as item, part (part)}{#if item.ping}<strong>{item.part}</strong>{:else}{item.part}{/if}{/each}</span></span>
+        <span class={['item', message.kind, message.pings?.includes(profile.uid) && 'pinged']}>{#if message.kind !== 'note'}<span class="author" style:--hue={hue(message.uid)}>{message.name}</span>{/if}<MessageText {message} /></span>
       {:else}<span class="item note">chat</span>{/each}
     </span>
   </span>
@@ -30,7 +30,6 @@
   .items { display: flex; flex: none; gap: 1.2ch; padding: 0 .6ch; white-space: nowrap; }
   .item { flex: none; padding: 0 .4ch; border-radius: 6px; animation: arrive .3s ease-out; }
   .author { font-weight: 700; color: hsl(var(--hue) 65% 48%); margin-right: .6ch; }
-  .roll { font-weight: 700; }
   .note { opacity: .7; font-style: italic; }
   .pinged { background: color-mix(in srgb, var(--accent) 28%, transparent); }
   .spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

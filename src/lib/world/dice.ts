@@ -37,5 +37,11 @@ export function rollText({ dice, faces, bonus, total }: Roll) {
   return `rolled ${dice}: ${faces.length > 1 || bonus ? `${parts} = ` : ''}${total}`;
 }
 
+/** Another result the dice of a rolled message could have had, written the same way. For show only. */
+export function reroll(text: string) {
+  const dice = /^rolled (\S+): /.exec(text)?.[1], result = dice && roll(`/${dice}`, (count) => Math.floor(Math.random() * count));
+  return result ? rollText(result) : text;
+}
+
 /** What to say to a slash command that is not a die. */
 export const diceHelp = () => `dice: /${COMMON_DICE.join(', /')}, or any /d2 to /d1000. ${Object.entries(SPECIAL_DICE).map(([name, die]) => `/${name} (${die.note})`).join('; ')}. add a count and a bonus: /2d6+3.`;

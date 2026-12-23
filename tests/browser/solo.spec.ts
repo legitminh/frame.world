@@ -11,7 +11,13 @@ test('without a world server or sign-in, everything but visiting and accounts wo
   await button(page, 'brush').click(); await page.mouse.move(700, 500); await page.mouse.down(); await page.mouse.move(900, 600, { steps: 5 }); await page.mouse.up(); await expect(button(page, 'undo')).toBeEnabled();
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
   await button(page, 'chat').click(); await page.keyboard.type('/2d6+3'); await page.keyboard.press('Enter'); await expect(page.locator('.chat li.roll')).toHaveCount(1);
-  await page.waitForTimeout(150); await page.keyboard.type('hello'); await page.keyboard.press('Enter'); await expect(page.locator('.chat li.say')).toHaveCount(1); await page.keyboard.press('Escape');
+  await page.waitForTimeout(150); await page.keyboard.type('hello'); await page.keyboard.press('Enter'); await expect(page.locator('.chat li.say')).toHaveCount(1); await page.waitForTimeout(150);
+  // Up and down go through what was sent, as typed, and back to the line being written.
+  const field = page.getByRole('textbox', { name: 'message' }); await page.keyboard.type('dra');
+  await page.keyboard.press('ArrowUp'); await expect(field).toHaveValue('hello'); await page.keyboard.press('ArrowUp'); await expect(field).toHaveValue('/2d6+3'); await page.keyboard.press('ArrowUp'); await expect(field).toHaveValue('/2d6+3');
+  await page.keyboard.press('ArrowDown'); await expect(field).toHaveValue('hello'); await page.keyboard.press('ArrowDown'); await expect(field).toHaveValue('dra'); await page.keyboard.type('ft'); await expect(field).toHaveValue('draft');
+  await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp'); await page.keyboard.type('0'); await page.keyboard.press('Enter'); await expect(page.locator('.chat li.roll').last()).toContainText('2d6+30'); await expect(page.locator('.chat li.roll')).toHaveCount(2);
+  await page.waitForTimeout(150); await expect(field).toHaveValue(''); await page.keyboard.press('Escape');
   await expect(button(page, /^permission/)).toHaveCount(0);
   await button(page, 'visit another world').click(); await expect(page.getByText('no other worlds to visit')).toBeVisible();
   await button(page, 'config').click(); await expect(button(page, 'copy link')).toHaveCount(0);

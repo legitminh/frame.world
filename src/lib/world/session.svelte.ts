@@ -25,6 +25,9 @@ class WorldSession {
   role = $state.raw<Role>({ god: false });
   players = $state.raw<Player[]>([]);
   chat = $state.raw<ChatMessage[]>([]);
+  /** When each roll seen happening came in, so its dice tumble once and the same everywhere it is shown. */
+  readonly rolledAt = new WeakMap<ChatMessage, number>();
+  private hear(message: ChatMessage) { if (message.kind === 'roll') this.rolledAt.set(message, performance.now()); this.chat = [...this.chat, message].slice(-300); }
   members = $state.raw<Member[]>([]);
   requests = $state.raw<AccessRequest[]>([]);
   isPublic = $state(false);
@@ -161,7 +164,7 @@ class WorldSession {
       case 'at': this.places = { ...this.places, [message.conn]: { x: message.x, y: message.y } }; break;
       case 'players': this.players = message.players; this.places = Object.fromEntries(Object.entries(this.places).filter(([conn]) => message.players.some((player) => player.conn === conn))); break;
       case 'chat':
-        this.chat = [...this.chat, message.message].slice(-300);
+        this.hear(message.message);
         if (message.message.pings?.includes(profile.uid) && message.message.uid !== profile.uid) this.pinged = message.message;
         break;
       case 'role': this.role = message.role; break;
@@ -205,7 +208,7 @@ class WorldSession {
     if (this.status !== 'offline') return this.send({ t: 'chat', text });
     // On your own: talk to yourself, and roll here.
     const result = text.startsWith('/') ? roll(text) : undefined, note = text.startsWith('/') && !result;
-    this.chat = [...this.chat, { id: 0, uid: note ? '' : profile.uid, name: note ? '' : displayName(), text: result ? rollText(result) : note ? diceHelp() : text.slice(0, CHAT_LIMIT), at: Date.now(), kind: result ? 'roll' as const : note ? 'note' as const : 'say' as const }].slice(-300);
+    this.hear({ id: 0, uid: note ? '' : profile.uid, name: note ? '' : displayName(), text: result ? rollText(result) : note ? diceHelp() : text.slice(0, CHAT_LIMIT), at: Date.now(), kind: result ? 'roll' as const : note ? 'note' as const : 'say' as const });
     return true;
   }
   place(x: number, y: number) { this.send({ t: 'at', x, y }); }
