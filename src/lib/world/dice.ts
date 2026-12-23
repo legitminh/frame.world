@@ -7,7 +7,7 @@ export const SPECIAL_DICE: Record<string, SpecialDie> = {
   'r4.1': { faces: [0, 1 / 2, 1 / 2, 3], note: '0, 0.5, 0.5, 3. variance 1.375' },
   'r6.0': { faces: [0, 1 / 2, 1 / 2, 1, 3 / 2, 5 / 2], note: '0, 0.5, 0.5, 1, 1.5, 2.5. variance 0.67' },
   'r8.0': { faces: [1 / 4, 1 / 4, 1 / 4, 1 / 4, 1, 1, 2, 3], note: 'four 0.25s, 1, 1, 2, 3. variance 0.91' },
-  r100: { faces: range(0, 100), note: '0 to 100, for the chance of any action, such as convincing someone' }
+  r100: { faces: range(0, 99), note: '0 to 99, for the chance of any action, such as convincing someone' }
 };
 export const COMMON_DICE = ['d4', 'd6', 'd8', 'd10', 'd12', 'd20', 'd100'] as const;
 
