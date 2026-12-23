@@ -1,12 +1,12 @@
 <script lang="ts">
   /** The world view: the toolbar, the canvas, movement and the panes. */
   import { onMount, tick as rendered, untrack } from 'svelte';
-  import { HoldLayer, Icon, keypath_visibility, state_theme, StaticButton } from '@legitminh/keyflow';
+  import { ExitButton, HoldLayer, Icon, state_theme, StaticButton } from '@legitminh/keyflow';
   import { betweenPoses, DRAWING_TOOLS, fromPointerEvents, INK, InputController, ROOT, tipLevels, WorldEditor, WorldRenderer, WorldView, type Pose, type WorldTool } from 'visual.editor';
   import Control from '../sketch/Control.svelte';
   import SlotIcon from '../sketch/SlotIcon.svelte';
   import ToolIcon from '../sketch/ToolIcon.svelte';
-  import { EyedropperIcon, SidePane, ToolPane, type ToolPaneController } from 'visual.editor/keyflow';
+  import { EyedropperIcon, SidePane, ToolPane, TransformTools, type ToolPaneController } from 'visual.editor/keyflow';
   import Chat from './Chat.svelte';
   import ChatLine from './ChatLine.svelte';
   import DragArrows from './DragArrows.svelte';
@@ -93,7 +93,7 @@
   const transformer = new Transformer(editor, { chosen: () => chosen, show: (object, from, to, done) => session.drag(object, from, to, done) });
   const mode = $derived(transformer.mode);
   /** Someone who may edit only some objects can still move and resize those. */
-  const movable = $derived(editable || !!session.role.objects?.length);
+  const TRANSFORM_KEYS = 'hlkdwjas', movable = $derived(editable || !!session.role.objects?.length);
   function take(next: 'lasso' | 'transform') {
     const same = transformer.mode === next, picked = transformer.picked;
     choose('select');
@@ -103,8 +103,8 @@
     transformer.mode = next; transformer.picked = picked;
     if (next === 'transform' && !transformer.target) notify('click an object to transform it, or lasso something first.');
   }
-  /** Undo and redo end what is going on, and the pivot goes back by itself. */
-  function back_in_time(redo: boolean) { input.interrupt(); transformer.cancel(); if (redo) editor.redo(); else editor.undo(); transformer.unpin(); }
+  /** Undo and redo end what is going on. */
+  function back_in_time(redo: boolean) { input.interrupt(); transformer.cancel(); if (redo) editor.redo(); else editor.undo(); }
   /** Pick an object: it is selected, picked again it opens, and while a parent is being chosen it becomes the parent. */
   function pick(id: string) {
     if (adopting && selected) { if (id !== selected) moveInto(id); }
@@ -290,7 +290,7 @@
     let told = '';
     const tell = setInterval(() => { if (session.players.length < 2 || session.status !== 'live') { told = ''; return; } const { x, y } = view.pose, key = `${x},${y},${session.players.length}`; if (key !== told) { told = key; session.place(x, y); } }, 100);
     if (import.meta.env.DEV) Object.assign(window, { frame: { session, editor, view, renderer, tipLevels } });
-    return () => { clearInterval(tell); clearTimeout(noticeTimer); cancelAnimationFrame(flight); sizes.disconnect(); stage?.removeEventListener('wheel', wheel); off(); editor.cancel(); session.onreplaced = undefined; renderer?.destroy(); };
+    return () => { clearInterval(tell); clearTimeout(noticeTimer); cancelAnimationFrame(flight); transformer.finish(); sizes.disconnect(); stage?.removeEventListener('wheel', wheel); off(); editor.cancel(); session.onreplaced = undefined; renderer?.destroy(); };
   });
   $effect(() => { void state_theme.theme_id; const target = renderer; void rendered().then(() => requestAnimationFrame(() => { const style = getComputedStyle(canvas ?? document.body); ink = style.color; target?.setOptions({ page: style.backgroundColor, ink: style.color }); })); });
   $effect(() => { renderer?.setOptions({ hover, selected, grid, outlines: pane === 'setting' }); });
@@ -319,10 +319,14 @@
   {/each}
 {/snippet}
 {#snippet mover(name: 'lasso' | 'transform', rank: number)}
-  <Control priority={rank} glide onclick={() => take(name)} aria-pressed={mode === name} aria-label={name} title={name === 'lasso' ? 'lasso · select strokes and objects of this layer' : 'transform · move and resize what is selected, or this object'}><ToolIcon {name} /></Control>
+  <Control priority={rank} glide onclick={() => take(name)} aria-pressed={mode === name} aria-label={name} title={name === 'lasso' ? 'lasso · select strokes and objects of this layer' : 'transform · move, turn and resize what is selected, or this object'}><ToolIcon {name} /></Control>
 {/snippet}
 {#snippet snapping()}
   <Control class="quiet" keys="shift" fire="hold" onclick={switchSnap} aria-pressed={snaps} aria-label="snap to grid" title="snap to grid · tap shift to switch it, hold shift for the opposite"><Icon name={snaps ? 'magnet-filled' : 'magnet'} /></Control>
+{/snippet}
+{#snippet history_icons()}
+  <Control bare disabled={!canUndo} onclick={() => back_in_time(false)} aria-label="undo"><ToolIcon name="undo" /></Control>
+  <Control bare disabled={!canRedo} onclick={() => back_in_time(true)} aria-label="redo"><ToolIcon name="redo" /></Control>
 {/snippet}
 {#snippet history()}
   <!-- Keyflow takes the key, so neither the browser nor anything else on the page acts on it. -->
@@ -339,11 +343,17 @@
 
 <!-- Another key while shift is down makes it something other than a tap. -->
 <svelte:window onkeydowncapture={(event) => { if (event.key !== 'Shift') tapped = undefined; }} />
-<Movement travel={(right, down, forward) => steer(() => view.travel(right, down, forward))} />
+<!-- The transform tool's keys are its own while it is in hand. -->
+<Movement taken={mode === 'transform' ? TRANSFORM_KEYS : ''} travel={(right, down, forward) => steer(() => view.travel(right, down, forward))} />
 <div class="world">
   <div class="drawing-bar">
-    <div class="drawing-tools" role="toolbar" aria-label={viewing ? 'view tools' : 'world tools'}>
-      <Control keys="esc" onclick={back} aria-label={escape} title={escape}>{keypath_visibility.visible ? '' : '⎋'}</Control>
+    <div class="drawing-tools" role="toolbar" aria-label={mode === 'transform' ? 'transform tools' : viewing ? 'view tools' : 'world tools'}>
+      {#if mode === 'transform'}
+        <TransformTools angle={transformer.angle} snap={snaps} stretch={transformer.stretch} snapping={snapping} onturn={(angle) => transformer.turn(angle)} onsize={(axis, up) => transformer.size(axis, up)} onreset={() => transformer.reset()} onexit={() => choose('select')}>
+          {@render history_icons()}
+        </TransformTools>
+      {:else}
+      <ExitButton label={escape} on_close={back} />
       {#if viewing}
         <Control priority={-39} onclick={home}>return to origin</Control>
         <Control priority={-38} onclick={() => fly(editor.poseFor(active))}>fit {active === ROOT ? 'world' : activeName}</Control>
@@ -363,9 +373,9 @@
           {@render mover('lasso', -11)}{@render mover('transform', -10)}
           {#if transformer.picked.length}<Control priority={-9} onclick={() => transformer.remove()} aria-label="clear selected" title="delete what is selected">clear</Control>{/if}
           {@render snapping()}
-          <Control bare disabled={!canUndo} onclick={() => back_in_time(false)} aria-label="undo"><ToolIcon name="undo" /></Control>
-          <Control bare disabled={!canRedo} onclick={() => back_in_time(true)} aria-label="redo"><ToolIcon name="redo" /></Control>
-        {:else if movable}{@render mover('transform', -10)}{@render snapping()}<Control bare disabled={!canUndo} onclick={() => back_in_time(false)} aria-label="undo"><ToolIcon name="undo" /></Control><Control bare disabled={!canRedo} onclick={() => back_in_time(true)} aria-label="redo"><ToolIcon name="redo" /></Control>{/if}
+          {@render history_icons()}
+        {:else if movable}{@render mover('transform', -10)}{@render snapping()}{@render history_icons()}{/if}
+      {/if}
       {/if}
     </div>
     <!-- Covers the toolbar, so the drawing does not move when it opens. Drawing goes on underneath. -->
