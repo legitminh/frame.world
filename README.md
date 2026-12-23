@@ -34,7 +34,7 @@ Keyflow and visual.editor are pinned to commits in `package.json` and, by the sa
 | go into an object | click it again. Escape goes back out |
 | move an object | drag it. Anyone who may edit the object can |
 | put an object behind some art | it shows above the art of its own layer and below the layers over it. Choose its layer in the object pane |
-| snap to the grid | on by default for moved objects, lines and shapes. A square is always one unit, whatever the zoom; inside an object, which is one unit across, it is a tenth. Tap shift or click the magnet to switch it; hold shift for the opposite until you let go |
+| snap to the grid | on by default for moved objects, lines and shapes. A square is always one unit, whatever the zoom; inside an object, which is one unit across, it is a tenth. A globe is tiled like a wrapped cube (equal-angle squares), so its squares are about a unit everywhere, poles included. Tap shift or click the magnet to switch it; hold shift for the opposite until you let go |
 | change an object's parent | select it, then move out or move into in the object pane, which lists what is directly in the open object |
 | draw | pick a tool. Pick it again for its settings, in place of the toolbar. Escape goes back, then puts it away |
 | brushes | the four circles. Each has its own color, size, opacity and type (pencil, ink, marker, airbrush and others), the same types as Notework's |

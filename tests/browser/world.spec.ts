@@ -303,6 +303,17 @@ test('geometries: sphere can be drawn on, space can be walked', async ({ browser
   await button(page, 'brush 1').click(); await drag(page, [-150, -80], [100, 60]); expect(await count(page, 'stroke')).toBe(2);
   await page.keyboard.press('Escape'); await page.keyboard.down('d'); await page.waitForTimeout(300); await page.keyboard.up('d');
   await page.keyboard.down('e'); await page.waitForTimeout(500); await page.keyboard.up('e'); await page.waitForTimeout(100); await shot(page, 'sphere');
+  // The globe's squares: seen whole, at the corner of three faces, and at a pole, with a snapped shape on each; drawing them stays quick at any size.
+  const took = await page.evaluate(async () => { const { session, editor, view, renderer } = (window as any).frame, out: Record<string, number> = {}, home = view.pose;
+    for (const radius of [10, 200, 1000]) { session.store.apply([{ put: { ...session.store.root, radius } }]); view.setGeometry('sphere', radius);
+      for (const zoom of [300 / radius, 20, 64]) { view.pose = { x: 0.7 * radius, y: -0.6 * radius, zoom, angle: 0 }; const times: number[] = []; for (let i = 0; i < 7; i++) { const from = performance.now(); view.globeLines(); times.push(performance.now() - from); } out[`${radius}@${Math.round(zoom * 10) / 10}`] = Math.round(times.sort((a, b) => a - b)[3] * 10) / 10; } }
+    session.store.apply([{ put: { ...session.store.root, radius: 10 } }]); view.setGeometry('sphere', 10); view.pose = home; return out; });
+  console.log('globe lines, ms', JSON.stringify(took)); for (const [name, ms] of Object.entries(took)) expect(ms, name).toBeLessThan(30);
+  await setting(page, /^shape/, /^filled/); await page.keyboard.press('Escape');
+  for (const [name, x, y, zoom] of [['whole', 0, 0, 34], ['corner', 7.85, -6.15, 60], ['pole', 0, -15.7, 60]] as const) {
+    await page.evaluate(([x, y, zoom]) => { const { view, renderer } = (window as any).frame; view.pose = { x, y, zoom, angle: 0 }; renderer.render(); }, [x, y, zoom] as const);
+    await button(page, /^shape/).click(); await drag(page, [-110, -70], [130, 120]); await page.keyboard.press('Escape'); await page.waitForTimeout(150); await shot(page, `globe-${name}`);
+  }
   await button(page, 'config').click(); await button(page, '3d space').click(); await button(page, 'config').click(); await page.waitForTimeout(100); await shot(page, 'space');
   const before = await pose(page); await drag(page, [0, 0], [100, 40], { button: 'right' }); expect((await pose(page)).angle).not.toBe(before.angle);
   await page.keyboard.down('w'); await page.waitForTimeout(300); await page.keyboard.up('w'); expect(await pose(page)).not.toEqual(before);
