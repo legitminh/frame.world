@@ -3,4 +3,4 @@ packages:
 allowBuilds:
   esbuild: true
   "@legitminh/keyflow@https://codeload.github.com/legitminh/keyflow/tar.gz/b8b0b957f7a47cfea48e35c3f666bff81fb38958": true
-  "visual.editor@https://codeload.github.com/legitminh/visual.editor/tar.gz/b6817f46f086c6a24e8dce5f651a6aee6afc1188": true
+  "visual.editor@https://codeload.github.com/legitminh/visual.editor/tar.gz/5218491de532f99d3ae7bf3675160bcc0b1f0c45": true

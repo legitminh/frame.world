@@ -62,7 +62,8 @@
   }
   /** Direct movement stops any flight. */
   function steer(move: () => void) { cancelAnimationFrame(flight); move(); renderer?.request(); }
-  function home() { if (editor.active !== ROOT) { editor.open(ROOT); returns = []; } const now = view.pose; view.home(); const to = view.pose; view.pose = now; fly(to); }
+  /** To the center of what is open: the world's origin, or an object's own. */
+  function home() { fly(editor.centerPose(editor.active)); }
 
   /** Open an object as its own world, or go up to the one around it. */
   function open(id: string) {

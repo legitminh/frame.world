@@ -18,7 +18,7 @@
     "@legitminh/keyflow": "github:legitminh/keyflow#b8b0b957f7a47cfea48e35c3f666bff81fb38958",
     "@supabase/supabase-js": "^2.120.0",
     "svelte": "^5.57.3",
-    "visual.editor": "github:legitminh/visual.editor#b6817f46f086c6a24e8dce5f651a6aee6afc1188"
+    "visual.editor": "github:legitminh/visual.editor#5218491de532f99d3ae7bf3675160bcc0b1f0c45"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.1",

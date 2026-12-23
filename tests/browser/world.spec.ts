@@ -101,8 +101,8 @@ test('tools: chosen again, a tool shows its settings in place of the toolbar', a
 test('objects: add, move, open, draw inside and leave', async ({ browser }) => {
   const { page, errors } = await person(browser);
   await button(page, 'object').click(); await button(page, 'add object').click(); expect(await count(page, 'object')).toBe(2);
-  const at = await page.evaluate(() => { const box = document.querySelector('.surface')!.getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]; });
-  await drag(page, [at[0] - MIDDLE.x, at[1] - MIDDLE.y], [130, 70]);
+  const middle = await page.evaluate(() => { const box = document.querySelector('.surface')!.getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]; });
+  await drag(page, [middle[0] - MIDDLE.x, middle[1] - MIDDLE.y], [130, 70]);
   const place = () => page.evaluate(() => { const item = (window as any).frame.session.store.all().find((record: any) => record.kind === 'object' && record.parent); return { x: item.x, y: item.y }; });
   const moved = await place(); expect(moved.x).toBeGreaterThan(1);
   await click(page, 130, 70); await settled(page); await expect(page.getByText('inside object 1')).toBeVisible();
@@ -110,6 +110,11 @@ test('objects: add, move, open, draw inside and leave', async ({ browser }) => {
   await shot(page, 'object');
   expect(await page.evaluate(() => { const { session, editor } = (window as any).frame, stroke = session.store.all().find((record: any) => record.kind === 'stroke'); return session.store.layer(stroke.parent).parent === editor.active; })).toBe(true);
   await button(page, 'add object').click(); expect(await count(page, 'object')).toBe(3);
+  // Inside an object, the origin is its own center, which is what its place in the world refers to.
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await drag(page, [0, 0], [90, 40], { button: 'right' });
+  await button(page, 'view').click(); await button(page, 'return to origin').click(); await settled(page); await shot(page, 'object-center');
+  const at = await pose(page); expect(at.x).toBeCloseTo(moved.x, 3); expect(at.y).toBeCloseTo(moved.y, 3); await expect(page.getByText('inside object 1')).toBeVisible();
+  await page.keyboard.press('Escape'); await button(page, 'object').click(); await button(page, 'brush').click();
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await settled(page);
   await expect(page.getByText('inside object 1')).toHaveCount(0);
   await shot(page, 'object-outside'); expect(await place()).toEqual(moved);
