@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 
 const SHOTS = process.env.SHOTS;
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
@@ -96,6 +96,36 @@ test('tools: chosen again, a tool shows its settings in place of the toolbar', a
   await button(page, 'eraser').click(); await button(page, 'eraser').click(); await expect(page.getByRole('slider', { name: 'eraser size' })).toBeVisible(); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
   await expect(button(page, 'eraser')).toHaveAttribute('aria-pressed', 'false');
   await page.reload(); await live(page); await button(page, 'brush 1').click(); await expect.poll(color).toBe('#2f9e44');
+  expect(errors).toEqual([]);
+});
+
+/** How often a pane's exits or paging keys change over 20 frames in which nothing happens, and how many exits it has. */
+const watch = (pane: Locator) => pane.evaluate(async (node) => {
+  const frame = () => new Promise(requestAnimationFrame), look = () => `${node.querySelectorAll('.subkeyframe-back, .side-pane-back').length}/${node.querySelectorAll('[data-keyflow-scroll-controls]').length}/${node.clientHeight}`;
+  for (let i = 0; i < 6; i++) await frame();
+  let last = look(), changes = 0; const exits = node.querySelectorAll('.subkeyframe-back, .side-pane-back').length;
+  for (let i = 0; i < 20; i++) { await frame(); if (look() !== last) { changes++; last = look(); } }
+  return { changes, exits };
+});
+
+test('panes: an exit on top, another after the content only while it scrolls, and no flicker at any size', async ({ browser }) => {
+  const { page, errors } = await person(browser), tool = page.locator('.drawing-menu > .subkeyframe-panel'), side = page.getByRole('complementary', { name: 'layers' });
+  await button(page, 'brush 1').click(); await button(page, 'brush 1').click();
+  const seen = new Set<number>();
+  for (const box of [40, 56]) for (const height of [300, 420, 480, 530, 590, 660, 800, 1000]) {
+    await page.evaluate((box) => document.documentElement.style.setProperty('--min-box', `${box}px`), box); await page.setViewportSize({ width: 1280, height });
+    const { changes, exits } = await watch(tool); expect({ box, height, changes }).toEqual({ box, height, changes: 0 }); seen.add(exits);
+  }
+  expect([...seen].sort()).toEqual([1, 2]);
+  // A list opened inside the pane does not make it flicker either.
+  for (const [list, height] of [['color schema', 800], ['all brush types', 500], ['recent colors', 400]] as const) {
+    await page.setViewportSize({ width: 1280, height }); await button(page, list).click(); expect({ list, changes: (await watch(tool)).changes }).toEqual({ list, changes: 0 }); await page.keyboard.press('Escape');
+  }
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  // The panes beside the canvas keep the same rule.
+  await page.setViewportSize({ width: 1280, height: 1000 }); await button(page, 'layers').click(); expect(await watch(side)).toEqual({ changes: 0, exits: 1 });
+  await page.setViewportSize({ width: 1280, height: 260 }); expect(await watch(side)).toEqual({ changes: 0, exits: 2 });
+  await side.locator('.side-pane-back button').last().click(); await expect(side).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

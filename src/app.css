@@ -46,6 +46,7 @@ button:disabled { opacity: .4; }
 html.drawing, html.drawing * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 html.drawing :is(input, textarea, [contenteditable="true"]) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 /* Drawing toolbars, adapted from notework. */
+/* The panes of the tools, and the streams of options in them, are styled by ToolPane in visual.editor. */
 .drawing-bar { position: relative; flex: none; z-index: 4; font-size: calc(var(--min-box) * .8); line-height: var(--min-box); }
 .drawing-bar button { line-height: var(--min-box); }
 .drawing-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .4ch; border-bottom: 1px solid color-mix(in srgb, var(--tertiary) 50%, transparent); }
@@ -56,29 +57,6 @@ html.drawing :is(input, textarea, [contenteditable="true"]) { -webkit-user-selec
 :is(.drawing-tools, .drawing-menu) button[aria-pressed="true"]:not(.quiet *) .button.colored .pending_route { background-color: var(--shortcut-pending-active); }
 /* Without a shortcut (touch, or past the keypath limit) there is no tint to strengthen: add one. */
 :is(.drawing-tools, .drawing-menu) button[aria-pressed="true"]:not(.quiet *) .button:not(.colored) .content { background-color: color-mix(in srgb, var(--primary) 18%, transparent); }
-.drawing-bar .drawing-menu.drawing-menu { position: absolute; top: 0; left: 0; right: 0; z-index: 10; }
-.drawing-bar .drawing-menu .subkeyframe-panel { width: 100%; box-sizing: border-box; overflow: auto; background: var(--background); border-bottom: 1px solid var(--tertiary); }
-.tool-stream { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .6ch; }
-.tool-stream > * { flex: none; }
-.tool-stream > .color-wheel-panel.color-wheel-panel { flex: 1 1 100%; min-width: 0; }
-.stream-label { white-space: nowrap; }
-.pair { display: inline-flex; align-items: center; gap: .6ch; white-space: nowrap; }
-.stream-break { flex-basis: 100% !important; height: 0; }
-.tool-stream .keyflow-slider { padding: 0; gap: .3ch; --slider-length: 10rem; }
-/* Drag frames: press opens, or hold, slide and release on a choice. A drop-down (color schema) lists its choices
-   under the trigger; an inline frame (recent colors, all brush types) replaces its trigger with the choices, in the row. */
-.tool-stream .keyflow-subkeyframe:is(.stream-dropdown, .stream-inline, .brush-config-menu) { flex-basis: auto !important; }
-.tool-stream .keyflow-subkeyframe.brush-config-menu:has(.subkeyframe-panel) { flex-basis: 100% !important; }
-.drawing-bar .drawing-menu .stream-dropdown .subkeyframe-panel { position: absolute; top: 100%; left: 0; z-index: 30; width: max-content; min-width: 100%;
-  max-width: min(24rem, 90vw); border: 1px solid var(--tertiary); }
-/* While a drop-down is open it hangs over the canvas instead of scrolling the panel it opened from. */
-.drawing-bar .drawing-menu :is(.subkeyframe-panel, .subkeyframe-viewport):has(.stream-dropdown .subkeyframe-panel) { overflow: visible; }
-.tool-stream .keyflow-subkeyframe.stream-inline:has(.subkeyframe-panel) { flex: 0 1 auto !important; min-width: 0; }
-.stream-inline:has(.subkeyframe-panel) > .subkeyframe-trigger { display: none; }
-.drawing-bar .drawing-menu .stream-inline .subkeyframe-panel { width: auto; padding: 0; border: 0; background: transparent; overflow: visible; }
-.drawing-bar .stream-inline .subkeyframe-panel .subkeyframe-world,
-.drawing-bar .stream-inline .subkeyframe-panel .subkeyframe-items { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 .6ch; }
-.stream-inline .subkeyframe-title { display: none; }
 .transform-slider { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; }
 button, .drawing-bar { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .tool-icon { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -.2em; }

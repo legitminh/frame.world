@@ -1,12 +1,12 @@
 <script lang="ts">
   /** The world view: the toolbar, the canvas, movement and the panes. */
   import { onMount, tick as rendered, untrack } from 'svelte';
-  import { HoldLayer, Icon, keypath_visibility, state_theme, StaticButton, SubKeyframe, type SubKeyframeController } from '@legitminh/keyflow';
+  import { HoldLayer, Icon, keypath_visibility, state_theme, StaticButton } from '@legitminh/keyflow';
   import { betweenPoses, DRAWING_TOOLS, fromPointerEvents, INK, InputController, ROOT, tipLevels, WorldEditor, WorldRenderer, WorldView, type Pose, type WorldTool } from 'visual.editor';
   import Control from '../sketch/Control.svelte';
   import SlotIcon from '../sketch/SlotIcon.svelte';
   import ToolIcon from '../sketch/ToolIcon.svelte';
-  import { EyedropperIcon } from 'visual.editor/keyflow';
+  import { EyedropperIcon, SidePane, ToolPane, type ToolPaneController } from 'visual.editor/keyflow';
   import Chat from './Chat.svelte';
   import ChatLine from './ChatLine.svelte';
   import DragArrows from './DragArrows.svelte';
@@ -119,7 +119,7 @@
 
   // ---------------------------------------------------------------- tools
   /** Settings of the tool in hand, over the toolbar. */
-  let menu = $state<SubKeyframeController>(), menuOpen = $state(false);
+  let menu = $state<ToolPaneController>(), menuOpen = $state(false);
   /** The eyedropper: which paint gets the color, and the color under the pointer while it is down. */
   let picking = $state<{ paint: Paint; back: WorldTool; color?: string }>();
   /** Choose a tool, or one of the brushes; the one in hand again opens its settings, as in Notework. */
@@ -369,15 +369,15 @@
       {/if}
     </div>
     <!-- Covers the toolbar, so the drawing does not move when it opens. Drawing goes on underneath. -->
-    <SubKeyframe presentation="inline" label={`${tools.tool} settings`} showTrigger={false} enterTrigger={null} bind:this={menu} bind:open={menuOpen} class="drawing-menu" closeOnOutside={false}>
+    <ToolPane label={`${tools.tool} settings`} persistent bind:this={menu} bind:open={menuOpen}>
       {#snippet children()}<ToolSettings tool={tools.tool} {ink} />{@render history()}{/snippet}
-    </SubKeyframe>
+    </ToolPane>
   </div>
 
   <!-- Everything the pointer does here has a tool, a key or a button in the setting pane. -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="stage">
-    {#if pane === 'setting'}<aside class="pane left" aria-label="setting"><SettingPane {editor} {tick} {selected} bind:adopting={() => adopting, (on) => { wantsParent = on; }} {pick} {moveInto} up={() => { if (selected) select(); else close(); }} add={addObject} {notify} /></aside>{/if}
+    {#if pane === 'setting'}<SidePane class="pane left" label="setting" onback={() => { pane = undefined; }}><SettingPane {editor} {tick} {selected} bind:adopting={() => adopting, (on) => { wantsParent = on; }} {pick} {moveInto} up={() => { if (selected) select(); else close(); }} add={addObject} {notify} /></SidePane>{/if}
     <div class="view">
       <div class="surface" bind:this={stage} style:cursor onpointerdown={(event) => pointer(event, 'down')} onpointermove={(event) => pointer(event, 'move')} onpointerup={(event) => pointer(event, 'up')} onpointercancel={(event) => pointer(event, 'cancel')}
         onpointerleave={() => { hover = undefined; }} oncontextmenu={(event) => event.preventDefault()}><canvas bind:this={canvas} aria-label={`${geometry} world`}></canvas></div>
@@ -397,9 +397,9 @@
       {@render history()}
     </div>
     {#if pane && pane !== 'setting'}
-      <aside class="pane right" aria-label={pane}>
+      <SidePane class="pane right" label={pane} onback={() => { pane = undefined; }}>
         {#if pane === 'visit'}<VisitPane {visit} />{:else if pane === 'layers'}<LayerPane {editor} {tick} />{:else}<PermissionPane active={selected ?? active} />{/if}
-      </aside>
+      </SidePane>
     {/if}
   </div>
 </div>
