@@ -190,6 +190,13 @@ test('snapping: objects and shapes go to the grid; shift pauses or switches it',
   await button(page, 'brush 1').click(); await button(page, 'brush 1').click(); await page.keyboard.press('Shift'); await expect.poll(() => page.evaluate(() => (window as any).frame.editor.tools.snap)).toBe(false); await page.keyboard.press('Shift'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
   await button(page, 'chat').click(); await page.waitForTimeout(300); await page.keyboard.press('Shift'); await page.keyboard.type('Hi'); await expect(page.getByRole('textbox', { name: 'message' })).toHaveValue('Hi'); await page.keyboard.press('Escape'); await expect(snap).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByText('tap shift')).toHaveCount(0); await button(page, 'view').click(); await expect(button(page, /turn (left|right)/)).toHaveCount(0); await page.keyboard.press('Escape');
+  // Zooming only looks closer: the lines stay a unit apart in the world, and so does snapping.
+  const gaps = () => page.evaluate(async () => { const { view, editor, renderer } = (window as any).frame, home = view.pose, out: number[][] = [];
+    for (const zoom of [20, 64, 200, 600]) { view.pose = { ...home, x: 0.5, y: 0.5, zoom }; renderer.render(); const { width, height } = view, at: number[] = [], row = Math.floor(height / 2 + zoom * 0.25); let on = false;
+      for (let x = 0; x < width; x++) { const dark = parseInt(renderer.sample(x, row).slice(1, 3), 16) < 252; if (dark && !on) at.push(x); on = dark; }
+      out.push([zoom, ...at.slice(1).map((x, i) => x - at[i])]); }
+    view.pose = home; renderer.render(); return out; });
+  for (const [zoom, ...between] of await gaps()) { expect(between.length, `lines at ${zoom}`).toBeGreaterThan(0); expect(between.filter((gap) => Math.abs(gap - zoom) <= 1).length, `at ${zoom}: ${between}`).toBeGreaterThanOrEqual(between.length - 4); }
   // Shapes snap at both ends.
   await setting(page, /^shape/, /^circle$/); await drag(page, [-210, -110], [-70, 40]); await shot(page, 'snapped');
   const box = await page.evaluate(() => { const { store } = (window as any).frame.session, stroke = store.all().find((record: any) => record.kind === 'stroke'), box = store.strokeBox(stroke), half = stroke.size / 2; return [box.x + half, box.y + half, box.width - 2 * half, box.height - 2 * half]; });
